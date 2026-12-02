@@ -459,7 +459,11 @@ static void __not_in_flash_func(flash_timings)() {
             uint khz = 400000;
         #endif
     #else
-        uint khz = 390000;//270000;
+        #if defined(VGA_ONLY)
+            uint khz = 378000;
+        #else
+            uint khz = 390000;//270000;
+        #endif
     #endif
 #endif
 #if !PICO_RP2040

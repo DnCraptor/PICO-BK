@@ -15,6 +15,7 @@
 #include "ps2kbd_mrmltr.pio.h"
 #endif
 #include "hardware/clocks.h"
+#include "hardware/sync.h"
 
 #ifdef DEBUG_PS2
 #define DBG_PRINTF(...) printf(__VA_ARGS__)
@@ -669,8 +670,11 @@ static uint32_t last_at_scancodes[16] = { 0 };
 
 static inline void push_at_scancode(uint32_t at) {
   if (!at) return;
-  if (last_at_scancode_idx >= 15) return;
-  last_at_scancodes[last_at_scancode_idx++] = at;
+  // The reset keyboard script also enqueues from a core-0 timer IRQ.
+  uint32_t irq = save_and_disable_interrupts();
+  if (last_at_scancode_idx < 15)
+    last_at_scancodes[last_at_scancode_idx++] = at;
+  restore_interrupts(irq);
 }
 
 extern "C" bool handleScancode(uint32_t ps2xt_scancode);
@@ -746,8 +750,10 @@ extern "C" void keyboard_tick(void) {
 }
 
 extern "C" void ps2cleanup() {
+  uint32_t irq = save_and_disable_interrupts();
   memset(last_at_scancodes, 0, sizeof(last_at_scancodes));
   last_at_scancode_idx = 0;
+  restore_interrupts(irq);
 }
 
 extern "C" void push_script_scan_code(uint16_t sc) {
@@ -755,14 +761,15 @@ extern "C" void push_script_scan_code(uint16_t sc) {
 }
 
 extern "C" uint32_t ps2get_raw_code() {
-  uint32_t res = last_at_scancodes[0];
+  uint32_t irq = save_and_disable_interrupts();
+  uint32_t res = 0;
   if (last_at_scancode_idx > 0) {
-    for (int i = 0; i < 16; ++i) {
-      uint32_t nv = last_at_scancodes[i + 1];
-      if (!nv) break;
-      last_at_scancodes[i] = nv;
-    }
-    last_at_scancodes[last_at_scancode_idx--] = 0;
+    res = last_at_scancodes[0];
+    --last_at_scancode_idx;
+    for (uint8_t i = 0; i < last_at_scancode_idx; ++i)
+      last_at_scancodes[i] = last_at_scancodes[i + 1];
+    last_at_scancodes[last_at_scancode_idx] = 0;
   }
+  restore_interrupts(irq);
   return res;
 }
