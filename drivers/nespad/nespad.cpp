@@ -3,6 +3,7 @@ extern "C" {
 #include "util_Wii_Joy.h"
 }
 #include "hardware/pio.h"
+#include "hardware/clocks.h"
 
 #define nespad_wrap_target 0
 #define nespad_wrap 6
@@ -33,14 +34,54 @@ static inline pio_sm_config nespad_program_get_default_config(uint offset) {
 }
 
 static PIO pio = pio1;
-static uint8_t sm = -1;
+static int sm = -1;
+static uint32_t poll_clock_khz;
+static bool discard_sample = true;
 uint8_t usbpad_state = 0;
 uint8_t nespad_state  = 0;  // Joystick 1
 uint8_t nespad_state2 = 0;  // Joystick 2
 bool nespad_available = false;
 
+// Each physical port must first report idle, then confirm changes twice.
+// A missing controller or an impossible pair of directions is not a keypress.
+struct PadFilter {
+  uint8_t candidate;
+  uint8_t state;
+  bool have_candidate;
+  bool ready;
+};
+static PadFilter pads[2] = {};
+
+static uint8_t filter_pad(PadFilter &pad, uint8_t sample) {
+  const uint8_t vertical = DPAD_UP | DPAD_DOWN;
+  const uint8_t horizontal = DPAD_LEFT | DPAD_RIGHT;
+  if (sample == 0xFF || (sample & vertical) == vertical ||
+      (sample & horizontal) == horizontal) {
+    pad = {};
+    return 0;
+  }
+  if (!pad.have_candidate || pad.candidate != sample) {
+    pad.candidate = sample;
+    pad.have_candidate = true;
+    return pad.state;
+  }
+  if (!pad.ready) {
+    if (sample == 0) pad.ready = true;
+    return 0;
+  }
+  pad.state = sample;
+  return pad.state;
+}
+
+void nespad_reset_state() {
+  pads[0] = {};
+  pads[1] = {};
+  discard_sample = true;
+  nespad_state = nespad_state2 = 0;
+}
+
 bool nespad_begin(uint32_t cpu_khz, uint8_t clkPin, uint8_t dataPin, uint8_t latPin) {
-  if (pio_can_add_program(pio, &nespad_program) && (sm = pio_claim_unused_sm(pio, true)) >= 0) {
+  if (pio_can_add_program(pio, &nespad_program) && (sm = pio_claim_unused_sm(pio, false)) >= 0) {
     uint offset = pio_add_program(pio, &nespad_program);
     pio_sm_config c = nespad_program_get_default_config(offset);
     sm_config_set_sideset_pins(&c, clkPin);
@@ -48,7 +89,7 @@ bool nespad_begin(uint32_t cpu_khz, uint8_t clkPin, uint8_t dataPin, uint8_t lat
     sm_config_set_set_pins(&c, latPin, 1);
     pio_gpio_init(pio, clkPin);
     pio_gpio_init(pio, dataPin);
-    //pio_gpio_init(pio, dataPin+1);  // +1 Pin for Joystick2
+    pio_gpio_init(pio, dataPin+1);  // Joystick2: enable input and remove pad isolation
     pio_gpio_init(pio, latPin);
     gpio_set_pulls(dataPin, true, false); // Pull data high, 0xFF if unplugged
     gpio_set_pulls(dataPin+1, true, false); // Pull data high, 0xFF if unplugged for Joystick2
@@ -58,7 +99,8 @@ bool nespad_begin(uint32_t cpu_khz, uint8_t clkPin, uint8_t dataPin, uint8_t lat
                                  (1 << dataPin) | (1 << (dataPin+1))
                                 ); // All pins
     sm_config_set_in_shift(&c, true, true, 16); // R shift, autopush @ 8 bits (@ 16 bits for 2 Joystick)
-    sm_config_set_clkdiv_int_frac(&c, cpu_khz / 1000, 0); // 1 MHz clock
+    poll_clock_khz = cpu_khz;
+    sm_config_set_clkdiv(&c, cpu_khz / 1000.0f); // 1 MHz clock
     pio_sm_clear_fifos(pio, sm);
     pio_sm_init(pio, sm, offset, &c);
     pio_sm_set_enabled(pio, sm, true);
@@ -81,16 +123,33 @@ void nespad_read() {
   #ifdef USE_WII
   if (is_WII_Init()) {
       nespad_state = map_to_nes(&Wii_joy);
+      nespad_state2 = 0;
       return;
   }
   #endif
+  // USB reports are independent of the physical NES ports.
+  nespad_state = usbpad_state | pads[0].state;
+  nespad_state2 = pads[1].state;
   #ifdef USE_NESPAD
-  if (sm<0) return;
+  if (!nespad_available || sm < 0) return;
   if (pio_sm_is_rx_fifo_empty(pio, sm)) return;
   // Right-shift was used in sm config so bit order matches NES controller
   // bits used elsewhere in picones, but does require shifting down...
   uint16_t temp16=((pio->rxf[sm])>>16)^ 0xFFFF;
+  // The video driver changes clk_sys after nespad_begin(). Discard the
+  // pending sample and restore the intended serial clock before the next poll.
+  const uint32_t cpu_khz = clock_get_hz(clk_sys) / 1000;
+  if (cpu_khz != poll_clock_khz) {
+    poll_clock_khz = cpu_khz;
+    pio_sm_set_clkdiv(pio, sm, cpu_khz / 1000.0f);
+    nespad_reset_state();
+  }
   pio->txf[sm]=0;
+  if (discard_sample) {
+    discard_sample = false;
+    nespad_state = usbpad_state;
+    return;
+  }
   uint16_t temp1, temp2;
   // temp1  = temp16 & 0x5555;             // 08070605.04030201
   // temp2  = temp16 & 0xAAAA;             // 80706050.40302010
@@ -119,10 +178,8 @@ void nespad_read() {
   temp2  = temp2 << 1;                  // 07000300.07000300
   temp16 = temp16 | temp1 | temp2;      // 87654321.87654321
 //----------------------------------------------------------
-  nespad_state  = usbpad_state | temp16;               // 00000000.87654321 Joy1
-  if (nespad_state == 0xFF) nespad_state = 0; // W/A
-  nespad_state2 = temp16 >> 8;          // 00000000.87654321 Joy2
-  if (nespad_state2 == 0xFF) nespad_state2 = 0; // W/A
+  nespad_state = usbpad_state | filter_pad(pads[0], (uint8_t)temp16);
+  nespad_state2 = filter_pad(pads[1], (uint8_t)(temp16 >> 8));
   #endif
 }
 

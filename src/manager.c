@@ -1,5 +1,6 @@
 #if PICO_ON_DEVICE
 #include <hardware/clocks.h>
+#include <pico/time.h>
 #include "manager.h"
 #include "emt36_bin.h"
 #include "emulator.h"
@@ -1020,9 +1021,15 @@ static void conf_it(uint8_t cmd) {
               break;
             case 7:
               is_dendy_joystick = !is_dendy_joystick;
+              nespad_reset_state();
+              if (!is_dendy_joystick && !is_kbd_joystick)
+                  Device_Data.SysRegs.RdReg177714 = 0;
               break;
             case 8:
               is_kbd_joystick = !is_kbd_joystick;
+              kbdpad_state = kbdpad_state2 = 0;
+              if (!is_dendy_joystick && !is_kbd_joystick)
+                  Device_Data.SysRegs.RdReg177714 = 0;
               draw_panel(x0, y0, w, 19, "Startup configuration", 0);
               break;
             case 9:
@@ -2992,6 +2999,35 @@ inline void if_overclock() {
     */
 }
 
+// Open the manager only on a new, stable START+SELECT combination.
+// After exiting, both buttons must be released before it can open again.
+typedef struct {
+    bool armed;
+    bool tracking;
+    uint32_t since;
+} manager_pad_combo_t;
+static manager_pad_combo_t manager_pad_combo[2];
+
+static bool manager_combo_pressed(manager_pad_combo_t *combo, uint8_t state, uint32_t now) {
+    const uint8_t mask = DPAD_START | DPAD_SELECT;
+    if (!(state & mask)) {
+        combo->armed = true;
+        combo->tracking = false;
+    } else if ((state & mask) != mask) {
+        combo->tracking = false;
+    } else if (combo->armed) {
+        if (!combo->tracking) {
+            combo->tracking = true;
+            combo->since = now;
+        } else if ((uint32_t)(now - combo->since) >= 50000u) {
+            combo->armed = false;
+            combo->tracking = false;
+            return true;
+        }
+    }
+    return false;
+}
+
 void manager(bool force) {
     keyboard_tick();
     if_video_mode();
@@ -3001,14 +3037,25 @@ void manager(bool force) {
     if (manager_started) {
         return;
     }
-    if (is_dendy_joystick || is_kbd_joystick) {
-        if (is_dendy_joystick) nespad_read();
-        if (((nespad_state & DPAD_START) && (nespad_state & DPAD_SELECT)) || ((nespad_state2 & DPAD_START) && (nespad_state2 & DPAD_SELECT))) {
+    if (is_dendy_joystick) {
+        nespad_read();
+        uint32_t now = time_us_32();
+        bool open1 = manager_combo_pressed(&manager_pad_combo[0], nespad_state, now);
+        bool open2 = manager_combo_pressed(&manager_pad_combo[1], nespad_state2, now);
+        if (open1 || open2) {
             nespad_state_delay = DPAD_STATE_DELAY;
             force = true;
-        } else {
-            Device_Data.SysRegs.RdReg177714 = ((uint16_t)kbdpad_state2 << 8) | nespad_state | (nespad_state2 << 8) | kbdpad_state;
         }
+    } else {
+        nespad_reset_state();
+        manager_pad_combo[0].armed = manager_pad_combo[1].armed = false;
+        manager_pad_combo[0].tracking = manager_pad_combo[1].tracking = false;
+    }
+    // With both joystick options off, CPU_ef.c owns the Covox loopback.
+    if (is_dendy_joystick || is_kbd_joystick) {
+        Device_Data.SysRegs.RdReg177714 =
+            (is_dendy_joystick ? ((uint16_t)nespad_state2 << 8) | nespad_state : 0) |
+            (is_kbd_joystick ? ((uint16_t)kbdpad_state2 << 8) | kbdpad_state : 0);
     }
     if (force) {
         true_covox = 0;
@@ -3021,6 +3068,8 @@ void manager(bool force) {
         manager_started = true;
         start_manager();
         manager_started = false;
+        manager_pad_combo[0].armed = manager_pad_combo[1].armed = false;
+        manager_pad_combo[0].tracking = manager_pad_combo[1].tracking = false;
         ps2cleanup();
     }
 }

@@ -29,7 +29,7 @@ option(ZERO "RP2040-PiZero" OFF)
 # tmp
 set(MURM2 ON)
 set(AY_TYPE "I2S")
-set(USE_NESPAD OFF)
+set(USE_NESPAD ON)
 
 if(NOT AY_TYPE MATCHES "^(PWM|I2S|HWAY)$")
     message(FATAL_ERROR "AY_TYPE must be PWM, I2S or HWAY (got: ${AY_TYPE})")
@@ -42,7 +42,7 @@ if((MURM2 AND (PICO_PC OR ZERO OR ZERO2)) OR
     message(FATAL_ERROR "Select at most one board wiring: MURM2, PICO_PC, ZERO, ZERO2")
 endif()
 
-set(BUILD_VERSION "1.5.7")
+set(BUILD_VERSION "1.5.8")
 
 # Target, sound and display are selected through CMake cache (-D options).
 # Without overrides, the legacy default remains MURM2 + I2S + VGA/HDMI.

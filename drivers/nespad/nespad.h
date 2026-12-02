@@ -22,5 +22,6 @@ extern int nespad_state_delay;
 
 bool nespad_begin(uint32_t cpu_khz, uint8_t clkPin, uint8_t dataPin, uint8_t latPin);
 void nespad_read();
+void nespad_reset_state();
 
 
