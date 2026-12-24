@@ -357,7 +357,7 @@ TCPU_Arg AT_OVL CPU_WriteW (TCPU_Arg Adr, uint_fast16_t Word) {
             uintptr_t Page = Device_Data.MemPages[Adr >> 12];
             uintptr_t addr = Page + (Adr & 0x0FFE);
             ///DEBUG_PRINT(("CPU_WriteW(%oo, %oo) Page: %08X (#%d)", Adr, Word, Page, Adr >> 12));
-            if (Page && addr < CPU_PAGE01_MEM_ADR + RAM_PAGES_SIZE) {
+            if (Page && addr - (uintptr_t)CPU_PAGE01_MEM_ADR < RAM_PAGES_SIZE) {
                 AnyMem_w_u16 ((uint16_t *)addr, Word);
                 return CPU_ARG_WRITE_OK;
             }
@@ -370,7 +370,7 @@ TCPU_Arg AT_OVL CPU_WriteW (TCPU_Arg Adr, uint_fast16_t Word) {
         uintptr_t Page = Device_Data.MemPages [Adr >> 12];
         uintptr_t addr = Page + (Adr & 0x0FFE);
         ///DEBUG_PRINT(("CPU_WriteW(%oo, %oo) Page: %08X (#%d)", Adr, Word, Page, Adr >> 12));
-        if (Page && addr < CPU_PAGE01_MEM_ADR + RAM_PAGES_SIZE) {
+        if (Page && addr - (uintptr_t)CPU_PAGE01_MEM_ADR < RAM_PAGES_SIZE) {
             AnyMem_w_u16 ((uint16_t *)addr, Word);
             return CPU_ARG_WRITE_OK;
         }
@@ -551,7 +551,7 @@ TCPU_Arg AT_OVL CPU_WriteB (TCPU_Arg Adr, uint_fast8_t Byte) {
         if (Adr < 0160000) {
             uintptr_t Page = Device_Data.MemPages[Adr >> 12];
             uintptr_t addr = Page + ((Adr) & 0x0FFF);
-            if (Page && addr < CPU_PAGE01_MEM_ADR + RAM_PAGES_SIZE) {
+            if (Page && addr - (uintptr_t)CPU_PAGE01_MEM_ADR < RAM_PAGES_SIZE) {
                 AnyMem_w_u8 ((uint8_t *)addr, Byte);
                 return CPU_ARG_WRITE_OK;
             }
@@ -562,7 +562,7 @@ TCPU_Arg AT_OVL CPU_WriteB (TCPU_Arg Adr, uint_fast8_t Byte) {
     if (Adr < 0140000) {
         uintptr_t Page = Device_Data.MemPages [Adr >> 12];
         uintptr_t addr = Page + ((Adr) & 0x0FFF);
-        if (Page && addr < CPU_PAGE01_MEM_ADR + RAM_PAGES_SIZE) {
+        if (Page && addr - (uintptr_t)CPU_PAGE01_MEM_ADR < RAM_PAGES_SIZE) {
             AnyMem_w_u8 ((uint8_t *)addr, Byte);
             return CPU_ARG_WRITE_OK;
         }
