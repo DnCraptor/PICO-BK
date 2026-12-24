@@ -5,6 +5,7 @@
 #include "CPU.h"
 
 void CPU_TimerRun (void);
+void cpu_select_11_page (uint16_t Word);
 
 TCPU_Arg CPU_ReadMemW (TCPU_Arg Adr);
 TCPU_Arg CPU_ReadMemB (TCPU_Arg Adr);

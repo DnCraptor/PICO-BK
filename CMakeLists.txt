@@ -245,6 +245,8 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
 
 if (MURM2)
     target_compile_definitions(${PROJECT_NAME} PRIVATE
+        MURM2=1
+
         KBD_CLOCK_PIN=2
         KBD_DATA_PIN=3
         

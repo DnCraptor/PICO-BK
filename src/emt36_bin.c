@@ -2,6 +2,7 @@
 #include "CPU.h"
 #include "CPU_ef.h"
 #include "emulator.h"
+#include "smk512.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -51,6 +52,14 @@ static bool guest_ram_range(uint32_t address, uint32_t length) {
     if (address + length > CPU_START_IO_ADR) return false;
     if (!length) return true;
     uint32_t last = address + length - 1;
+#if SMK512
+    if (smk_state.active) {
+        if (last >= SMK_IO_ADR) return false;
+        for (uint32_t page = address >> 12; page <= (last >> 12); ++page)
+            if (!smk_page_writable(page)) return false;
+        return true;
+    }
+#endif
     for (uint32_t page = address >> 12; page <= (last >> 12); ++page) {
         uintptr_t base = Device_Data.MemPages[page];
         if (base < (uintptr_t)RAM || base >= (uintptr_t)(RAM + RAM_SIZE))

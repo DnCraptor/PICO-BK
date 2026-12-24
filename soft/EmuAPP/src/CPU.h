@@ -52,7 +52,7 @@ bool is_fdd_suppored();
 void init_rom();
 
 static inline bool is_bk0011mode() {
-    return g_conf.bk0010mode >= BK_0011M_FDD;
+    return is_bk0011_config(g_conf.bk0010mode);
 }
 
 #define RAM_PAGES_SIZE (sizeof RAM)

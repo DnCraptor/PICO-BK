@@ -1,14 +1,25 @@
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
+#include <stdbool.h>
 
 typedef enum BK_MODE {
     BK_FDD,
     BK_0010,
     BK_0010_01,
     BK_0011M_FDD,
-    BK_0011M
+    BK_0011M,
+    // только RP2350; новые режимы добавлять в конец: номер хранится в bk.conf и снимках
+    BK_0010_SMK,
+    BK_0011M_SMK
 } bk_mode_t;
+
+static inline bool is_bk0011_config(bk_mode_t mode) {
+    return mode == BK_0011M_FDD || mode == BK_0011M || mode == BK_0011M_SMK;
+}
+static inline uint_fast32_t bk_cpu_freq(bk_mode_t mode) {
+    return is_bk0011_config(mode) ? 4000000 : 3000000;
+}
 
 typedef enum bk_color_mode {
     BK_COLOR_BW = 0,

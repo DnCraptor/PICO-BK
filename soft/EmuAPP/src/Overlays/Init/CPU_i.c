@@ -2,12 +2,19 @@
 #include "CPU.h"
 #include "CPU_i.h"
 #include "CPU_e.h"
+#include "smk512.h"
 
 #define AT_OVL __attribute__((section(".ovl3_i.text")))
 
 extern volatile bool shiftPressed;
 
 void init_rom() {
+    if (!smk_mode_available(g_conf.bk0010mode)) { // БК-0011М + СМК без PSRAM, испорченный bk.conf
+        g_conf.bk0010mode = BK_0011M_FDD;
+    }
+#if SMK512
+    smk_disable();
+#endif
     switch (g_conf.bk0010mode) {
         case BK_FDD:
             Device_Data.MemPages [8]  = (uintptr_t)CPU_PAGE161_MEM_ADR; // monitor 8k
@@ -66,6 +73,12 @@ void init_rom() {
             Device_Data.MemPages [14] = (uintptr_t)CPU_PAGE133_MEM_ADR; /* ROM Page 2.3 - bk11m_330_mstd.rom */
             Device_Data.MemPages [15] = (uintptr_t)CPU_PAGE134_MEM_ADR; /* ROM Page 2.4 - bk11m_330_mstd.rom */
             break;
+#if SMK512
+        case BK_0010_SMK:
+        case BK_0011M_SMK:
+            smk_reset();
+            break;
+#endif
     }
 
     // ensure initialized mode
@@ -135,4 +148,10 @@ void AT_OVL CPU_Init (void) {
 
     Device_Data.CPU_State.psw   = 0340;
     Device_Data.CPU_State.r [7] = Device_Data.SysRegs.RdReg177716 & 0177400;
+#if SMK512
+    if (smk_state.active) {
+        if (shiftPressed) smk_reset(); // init_rom() не вызывался
+        Device_Data.CPU_State.r [7] = smk_start_address(Device_Data.SysRegs.RdReg177716);
+    }
+#endif
 }

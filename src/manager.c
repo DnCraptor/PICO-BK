@@ -19,6 +19,8 @@
 #include "ram_config.h"
 __uninitialized_ram(ram_config_block_t) s_ram_cfg;
 #include "main_i.h"
+#include "smk512.h"
+#include "smk_ide.h"
 
 #if SELECT_TV
 #define DIALOG_WIDTH 44
@@ -378,7 +380,11 @@ static const line_t bk_mode_lns[] = {
     { 1, " \x81\x8A-0010 Focal + \x8C\x91\x92\x84" },
     { 1, " \x81\x8A-0010-01 Basic 86" },
     { 1, " \x81\x8A-0011M + \x8A\x8D\x83\x8C\x84    " },
-    { 1, " \x81\x8A-0011M + \x8C\x91\x92\x84     " }
+    { 1, " \x81\x8A-0011M + \x8C\x91\x92\x84     " },
+#if SMK512
+    { 1, " \x81\x8A-0010 + \x91\x8C\x8A-512   " },
+    { 1, " \x81\x8A-0011M + \x91\x8C\x8A-512  " }
+#endif
 };
 
 #define kbd_j_label_val(kbdpad, idx) \
@@ -725,9 +731,9 @@ void read_config(const char* path) {
     DBGM_PRINT(("f_read %s passed. br: %d", br));
     const char p0[] = "mode:";
     int mode = parse_conf_word(buf, p0, sizeof(p0), MAX_CONF);
-    if (mode >= 0 && mode <= BK_0011M) {
+    if (mode >= 0 && mode < BK_MODES_COUNT) {
         g_conf.bk0010mode = (bk_mode_t)mode;
-        g_conf.cpu_freq = g_conf.bk0010mode >= BK_0011M_FDD ? 4000000 : 3000000;
+        g_conf.cpu_freq = bk_cpu_freq(g_conf.bk0010mode);
     }
     const char p1[] = "is_covox_on:";
     mode = parse_conf_word(buf, p1, sizeof(p1), MAX_CONF);
@@ -988,12 +994,14 @@ static void conf_it(uint8_t cmd) {
         if (spacePressed) {
             spacePressed = false;
             if (z_idx == 0) {
-                if (g_conf.bk0010mode < 4) {
-                    g_conf.bk0010mode++;
-                } else {
-                    g_conf.bk0010mode = 0;
-                }
-                g_conf.cpu_freq = g_conf.bk0010mode >= BK_0011M_FDD ? 4000000 : 3000000;
+                do {
+                    if (g_conf.bk0010mode < BK_MODES_COUNT - 1) {
+                        g_conf.bk0010mode++;
+                    } else {
+                        g_conf.bk0010mode = 0;
+                    }
+                } while (!smk_mode_available(g_conf.bk0010mode));
+                g_conf.cpu_freq = bk_cpu_freq(g_conf.bk0010mode);
             } else if (z_idx > 13) {
                 confEditMode = true;
                 lastCleanableScanCode = 0;
@@ -1126,6 +1134,14 @@ static void save_snap(uint8_t cmd) {
     for (int i = 0; i < 4; ++i) {
         result = f_write(&file, drives_states[i].path, sizeof(drives_states[i].path), &bw);
     }
+#if SMK512
+    if (smk_state.active) { // в конце файла: снимки остальных режимов не меняются
+        const uint32_t ram_size = smk_ram_size();
+        result = f_write(&file, &smk_state, sizeof(smk_state), &bw);
+        result = f_write(&file, &ram_size, sizeof(ram_size), &bw);
+        if (ram_size) result = f_write(&file, smk_ram(), ram_size, &bw);
+    }
+#endif
     // TODO: graphics_set_page
     if (result != FR_OK) {
   //      return;
@@ -1156,9 +1172,23 @@ inline static void restore_snap_by_filename(const char* path) {
     //    return;
       }
     }
-    f_close(&file);
     set_bk0010mode(g_conf.bk0010mode);
     init_rom();
+#if SMK512
+    if (smk_state.active) { // init_rom() включил режим Sys, вернуть карту памяти из снимка
+        smk_state_t state;
+        uint32_t ram_size = 0;
+        if (f_read(&file, &state, sizeof(state), &bw) == FR_OK && bw == sizeof(state) &&
+            f_read(&file, &ram_size, sizeof(ram_size), &bw) == FR_OK && bw == sizeof(ram_size) &&
+            ram_size == smk_ram_size()
+        ) {
+            if (ram_size) f_read(&file, smk_ram(), ram_size, &bw);
+            smk_state = state;
+            smk_apply_map();
+        }
+    }
+#endif
+    f_close(&file);
     graphics_set_page(CPU_PAGE51_MEM_ADR, g_conf.graphics_pallette_idx);
     gpio_put(PICO_DEFAULT_LED_PIN, false);
     mark_to_exit(0);
@@ -1901,12 +1931,13 @@ static void bottom_line() {
 
 inline static bool switch_mode_dialog(bk_mode_t* pbk0010mode) {
     bk_mode_t bk0010mode = *pbk0010mode;
-    const lines_t lines = { 5, 1, bk_mode_lns };
+    const lines_t lines = { BK_MODES_COUNT, 1, bk_mode_lns };
+    const int height = BK_MODES_COUNT + 4;
     bk0010mode = draw_selector(
         (text_buffer_width - 30) / 2,
-        (text_buffer_height - 9) / 2,
+        (text_buffer_height - height) / 2,
          30,
-         9,
+         height,
          "BK Emulation Mode",
          &lines,
          bk0010mode,
@@ -1915,6 +1946,15 @@ inline static bool switch_mode_dialog(bk_mode_t* pbk0010mode) {
     if (escWasPressed) {
         escWasPressed = false;
         scan_code_cleanup();
+        return false;
+    }
+    if (!smk_mode_available(bk0010mode)) {
+        const line_t lns[1] = {
+            { -1, "This mode needs 512 KB of QSPI PSRAM" }
+        };
+        const lines_t msg = { 1, 3, lns };
+        draw_box(DIALOG_X, DIALOG_Y, DIALOG_WIDTH, 10, "Warning", &msg);
+        sleep_ms(2500);
         return false;
     }
     *pbk0010mode = bk0010mode;
@@ -2259,6 +2299,9 @@ static inline bool run_bin(char* path) {
     gpio_put(PICO_DEFAULT_LED_PIN, true);
 ///    set_bk0010mode(m);
     main_init();
+#if SMK512
+    if (smk_state.active) smk_prepare_for_bin();
+#endif
     FIL file;
     FRESULT result = f_open(&file, path, FA_READ);
     if (result != FR_OK) {
@@ -2386,6 +2429,34 @@ static inline bool run_img(char* path) {
     return true;
 }
 
+#if SMK512
+static bool run_hdi(char* path) {
+    enterPressed = false;
+    if (!smk_ide_mount(path)) {
+        const line_t lns[2] = {
+            { -1, "Unable to mount hard disk image" },
+            { -1, path }
+        };
+        const lines_t lines = { 2, 3, lns };
+        draw_box(DIALOG_X, DIALOG_Y, DIALOG_WIDTH, 10, "Error", &lines);
+        sleep_ms(1500);
+        redraw_window();
+        return false;
+    }
+    emt36_bin_disarm();
+    if (g_conf.bk0010mode != BK_0010_SMK && g_conf.bk0010mode != BK_0011M_SMK) {
+        set_bk0010mode(smk_mode_available(BK_0011M_SMK) ? BK_0011M_SMK : BK_0010_SMK);
+    }
+    if (altPressed) {
+        redraw_window();
+        return false;
+    }
+    reset(0);
+    mark_to_exit_flag = true;
+    return true;
+}
+#endif
+
 static file_info_t* selected_file() {
     int start_file_offset = psp->indexes[psp->level].start_file_offset;
     int selected_file_idx = psp->indexes[psp->level].selected_file_idx;
@@ -2485,6 +2556,13 @@ static inline void enter_pressed() {
             construct_full_name(path, psp->path, fp->name);
             restore_snap_by_filename(path);
             return;
+#if SMK512
+        } else if (!strcasecmp(fp->name + slen - 4, ".hdi")) {
+            char path[256];
+            construct_full_name(path, psp->path, fp->name);
+            run_hdi(path);
+            return;
+#endif
         }
     }
 }

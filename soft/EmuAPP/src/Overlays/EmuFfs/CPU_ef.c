@@ -7,6 +7,8 @@
 #include "CPU_ef.h"
 #include "vga.h"
 #include "fdd.h"
+#include "smk512.h"
+#include "smk_ide.h"
 #include "aySoundSoft.h"
 #include "debug.h"
 #include "hardware/pwm.h"
@@ -90,33 +92,9 @@ void AT_OVL CPU_TimerRun (void)
     }
 }
 
-TCPU_Arg AT_OVL CPU_ReadMemW (TCPU_Arg Adr) {
-    ///DEBUG_PRINT(("CPU_ReadMemW Adr: %oo (%Xh) Page: (#%d)", Adr, Adr, Adr >> 12));
+// Регистры БК, кроме КНГМД
+static TCPU_Arg AT_OVL CPU_ReadRegW (TCPU_Arg Adr) {
     uint16_t *pReg;
-    if (Adr >= 0177130 && is_fdd_suppored()) {
-        switch (Adr >> 1) {
-            case (0177130 >> 1):
-                Device_Data.SysRegs.RdReg177130 = GetState();
-                ///DSK_PRINT(("W RdReg177130: %04Xh", Device_Data.SysRegs.RdReg177130));
-                return Device_Data.SysRegs.RdReg177130;
-            case (0177132 >> 1):
-                Device_Data.SysRegs.Reg177132 = GetData();
-                ///DSK_PRINT(("W Reg177132: %04Xh", Device_Data.SysRegs.Reg177132));
-                return Device_Data.SysRegs.Reg177132;
-            }
-    }
-    if (Adr < CPU_START_IO_ADR) {
-        uintptr_t Page = Device_Data.MemPages [(Adr) >> 12];
-        ///DEBUG_PRINT(("CPU_ReadMemW Adr: %oo (%Xh) Page: %08Xh (#%d)", Adr, Adr, Page, Adr >> 12));
-        if (Page) {
-            uintptr_t t = (Page + ((Adr) & 0x0FFE));
-            ///DEBUG_PRINT(("CPU_ReadMemW (Page + ((Adr) & 0x0FFE)): %08Xh", t));
-            uint16_t r = AnyMem_r_u16 ((uint16_t *)t);
-            ///EBUG_PRINT(("CPU_ReadMemW AnyMem_r_u16(%08X): %oo", t, r));
-            return r;
-        }
-        return CPU_ARG_READ_ERR;
-    }
     switch (Adr >> 1) {
         case (0177660 >> 1): pReg = &Device_Data.SysRegs.Reg177660;   break;
         case (0177662 >> 1): Device_Data.SysRegs.Reg177660 &= ~0200;
@@ -145,9 +123,70 @@ TCPU_Arg AT_OVL CPU_ReadMemW (TCPU_Arg Adr) {
     return *pReg;
 }
 
+#if SMK512
+// 0177130 и 0177132 общие для КНГМД и диспетчера памяти
+static TCPU_Arg AT_OVL smk_read_reg (TCPU_Arg Adr) {
+    if (is_smk_ide_adr(Adr)) return smk_ide_read(Adr);
+    if ((Adr >> 1) == (0177130 >> 1) || (Adr >> 1) == (0177132 >> 1)) {
+        if (smk_state.ext_codes & 04) return CPU_ARG_READ_ERR; // чтение этих портов отключено
+        if ((Adr >> 1) == (0177130 >> 1)) return Device_Data.SysRegs.RdReg177130 = GetState();
+        return Device_Data.SysRegs.Reg177132 = GetData();
+    }
+    return CPU_ReadRegW(Adr);
+}
+
+// Слово по чётному адресу, начиная с SMK_IO_ADR
+static TCPU_Arg AT_OVL smk_read_io (TCPU_Arg Adr) {
+    TCPU_Arg reg = smk_read_reg(Adr);
+    if (smk_state.io_flags & SMK_IO_READ_OR) {
+        TCPU_Arg mem = AnyMem_r_u16 ((uint16_t *)(Device_Data.MemPages [15] + (Adr & 0x0FFE)));
+        return CPU_IS_ARG_FAULT (reg) ? mem : reg | mem;
+    }
+    return reg;
+}
+#endif
+
+TCPU_Arg AT_OVL CPU_ReadMemW (TCPU_Arg Adr) {
+    ///DEBUG_PRINT(("CPU_ReadMemW Adr: %oo (%Xh) Page: (#%d)", Adr, Adr, Adr >> 12));
+#if SMK512
+    if (Adr >= SMK_IO_ADR && smk_state.active) return smk_read_io(Adr);
+#endif
+    if (Adr >= 0177130 && is_fdd_suppored()) {
+        switch (Adr >> 1) {
+            case (0177130 >> 1):
+                Device_Data.SysRegs.RdReg177130 = GetState();
+                ///DSK_PRINT(("W RdReg177130: %04Xh", Device_Data.SysRegs.RdReg177130));
+                return Device_Data.SysRegs.RdReg177130;
+            case (0177132 >> 1):
+                Device_Data.SysRegs.Reg177132 = GetData();
+                ///DSK_PRINT(("W Reg177132: %04Xh", Device_Data.SysRegs.Reg177132));
+                return Device_Data.SysRegs.Reg177132;
+            }
+    }
+    if (Adr < CPU_START_IO_ADR) {
+        uintptr_t Page = Device_Data.MemPages [(Adr) >> 12];
+        ///DEBUG_PRINT(("CPU_ReadMemW Adr: %oo (%Xh) Page: %08Xh (#%d)", Adr, Adr, Page, Adr >> 12));
+        if (Page) {
+            uintptr_t t = (Page + ((Adr) & 0x0FFE));
+            ///DEBUG_PRINT(("CPU_ReadMemW (Page + ((Adr) & 0x0FFE)): %08Xh", t));
+            uint16_t r = AnyMem_r_u16 ((uint16_t *)t);
+            ///EBUG_PRINT(("CPU_ReadMemW AnyMem_r_u16(%08X): %oo", t, r));
+            return r;
+        }
+        return CPU_ARG_READ_ERR;
+    }
+    return CPU_ReadRegW(Adr);
+}
+
 TCPU_Arg AT_OVL CPU_ReadMemB (TCPU_Arg Adr) {
     uint16_t *pReg;
    /// DEBUG_PRINT(("CPU_ReadMemB Adr: %oo (%Xh) Page: (#%d)", Adr, Adr, Adr >> 12));
+#if SMK512
+    if (Adr >= SMK_IO_ADR && smk_state.active) {
+        TCPU_Arg w = smk_read_io(Adr & ~1u);
+        return CPU_IS_ARG_FAULT (w) ? w : (w >> ((Adr & 1) * 8)) & 0xFF;
+    }
+#endif
     if (Adr >= 0177130 && is_fdd_suppored()) {
         switch (Adr >> 1) {
             case (0177130 >> 1):
@@ -239,8 +278,8 @@ static const uintptr_t PageTab [8*4] = {
     (uintptr_t)CPU_PAGE64_MEM_ADR
 }; // {1, 5, 2, 3, 4, 7, 0, 6};
 
-static inline void select_11_page(uint16_t Word) {
-    Device_Data.SysRegs.Wr1Reg177716 = (uint16_t) Word;
+// Подключить страницы БК-0011М по значению, записанному в 0177716
+void cpu_select_11_page(uint16_t Word) {
     uint8_t p = ((Word >> 12) & 7) * 4;
     // DBGM_PRINT(("select_11_page(0%o) p: %d", Word, p));
     Device_Data.MemPages [4] = PageTab [p];
@@ -277,6 +316,17 @@ static inline void select_11_page(uint16_t Word) {
     }
 }
 
+static inline void write_11_page(uint16_t Word) {
+    Device_Data.SysRegs.Wr1Reg177716 = Word;
+#if SMK512
+    if (smk_state.active) {
+        smk_apply_map(); // поверх страниц БК-0011М остаётся то, что подключил СМК
+        return;
+    }
+#endif
+    cpu_select_11_page(Word);
+}
+
 TCPU_Arg AT_OVL CPU_WriteW (TCPU_Arg Adr, uint_fast16_t Word) {
     uint_fast16_t PrevWord;
     ///DEBUG_PRINT(("CPU_WriteW(%oo, %oo) Page: #%d", Adr, Word, Adr >> 12));
@@ -285,6 +335,22 @@ TCPU_Arg AT_OVL CPU_WriteW (TCPU_Arg Adr, uint_fast16_t Word) {
         Device_Data.CPU_State.r [CPU_GET_ARG_REG_INDEX (Adr)] = (uint16_t) Word;
         return CPU_ARG_WRITE_OK;
     }
+#if SMK512
+    if (smk_state.active) {
+        const uintptr_t addr = Device_Data.MemPages [Adr >> 12] + (Adr & 0x0FFE);
+        if (Adr < SMK_IO_ADR) {
+            if (!smk_page_writable(Adr >> 12)) return CPU_ARG_WRITE_ERR;
+            AnyMem_w_u16 ((uint16_t *)addr, Word);
+            return CPU_ARG_WRITE_OK;
+        }
+        if (smk_state.io_flags & SMK_IO_WRITE_BOTH) AnyMem_w_u16 ((uint16_t *)addr, Word);
+        if (is_smk_ide_adr(Adr)) {
+            smk_ide_write(Adr, Word); // адрес может быть и нечётным: MOV #6,@#177743 в ПЗУ СМК
+            return CPU_ARG_WRITE_OK;
+        }
+    }
+    else
+#endif
 #if BK_FDD_16K
     if (g_conf.bk0010mode == BK_FDD) {
         if (Adr < 0160000) {
@@ -315,6 +381,9 @@ TCPU_Arg AT_OVL CPU_WriteW (TCPU_Arg Adr, uint_fast16_t Word) {
             if (is_fdd_suppored()) {
                 ///DSK_PRINT(("W WrReg177130 <- %04Xh", Word));
                 Device_Data.SysRegs.WrReg177130 = (uint16_t) Word;
+#if SMK512
+                if (smk_state.active) smk_write_ctl(Word);
+#endif
                 SetCommand(Word);
             } else {
                 return CPU_ARG_WRITE_ERR;
@@ -334,6 +403,10 @@ TCPU_Arg AT_OVL CPU_WriteW (TCPU_Arg Adr, uint_fast16_t Word) {
             Device_Data.SysRegs.Reg177660 = (uint16_t) ((Word & 0100) | (PrevWord & ~0100));
             break;
         case (0177662 >> 1):
+#if SMK512
+            // На БК-0010 регистр только читается, по этому зависанию ПЗУ СМК отличает её от БК-0011М
+            if (smk_state.active && !is_bk0011mode()) return CPU_ARG_WRITE_ERR;
+#endif
             Device_Data.SysRegs.WrReg177662 = (uint16_t) Word;
             // Разряд 14 - управляет включением системного таймера. При значении 0 таймер выключен, при 1 - включен.
             // TODO: if 0011
@@ -432,7 +505,7 @@ TCPU_Arg AT_OVL CPU_WriteW (TCPU_Arg Adr, uint_fast16_t Word) {
         case (0177716 >> 1):
             ///DEBUG_PRINT(("case (0177716 >> 1) on CPU_WriteW - switch pages: %d", (Word >> 12) & 7));
             if (Word & (1U << 11) && is_bk0011mode()) {
-                select_11_page((uint16_t) Word);
+                write_11_page((uint16_t) Word);
             }
             else {
                 Device_Data.SysRegs.WrReg177716 = (uint16_t) Word;
@@ -441,6 +514,9 @@ TCPU_Arg AT_OVL CPU_WriteW (TCPU_Arg Adr, uint_fast16_t Word) {
             }
             break;
         default:
+#if SMK512
+            if (smk_state.active && (smk_state.io_flags & SMK_IO_WRITE_BOTH)) break; // попало в ОЗУ СМК
+#endif
             return CPU_ARG_WRITE_ERR;
     }
     return CPU_ARG_WRITE_OK;
@@ -454,6 +530,22 @@ TCPU_Arg AT_OVL CPU_WriteB (TCPU_Arg Adr, uint_fast8_t Byte) {
         *(uint8_t *) &Device_Data.CPU_State.r [CPU_GET_ARG_REG_INDEX (Adr)] = (uint8_t) Byte;
         return CPU_ARG_WRITE_OK;
     }
+#if SMK512
+    if (smk_state.active) {
+        const uintptr_t addr = Device_Data.MemPages [Adr >> 12] + (Adr & 0x0FFF);
+        if (Adr < SMK_IO_ADR) {
+            if (!smk_page_writable(Adr >> 12)) return CPU_ARG_WRITE_ERR;
+            AnyMem_w_u8 ((uint8_t *)addr, Byte);
+            return CPU_ARG_WRITE_OK;
+        }
+        if (smk_state.io_flags & SMK_IO_WRITE_BOTH) AnyMem_w_u8 ((uint8_t *)addr, Byte);
+        if (is_smk_ide_adr(Adr)) {
+            smk_ide_write(Adr, Byte);
+            return CPU_ARG_WRITE_OK;
+        }
+    }
+    else
+#endif
 #if BK_FDD_16K
     if (g_conf.bk0010mode == BK_FDD) {
         if (Adr < 0160000) {
@@ -483,6 +575,9 @@ TCPU_Arg AT_OVL CPU_WriteB (TCPU_Arg Adr, uint_fast8_t Byte) {
             if (is_fdd_suppored()) {
                 ///DSK_PRINT(("B WrReg177130 <- %04Xh", Word));
                 Device_Data.SysRegs.WrReg177130 = (uint16_t) Word;
+#if SMK512
+                if (smk_state.active && !(Adr & 1)) smk_write_ctl(Byte);
+#endif
                 SetCommand(Word & 0xFF);
             } else {
                 return CPU_ARG_WRITE_ERR;
@@ -502,6 +597,10 @@ TCPU_Arg AT_OVL CPU_WriteB (TCPU_Arg Adr, uint_fast8_t Byte) {
             Device_Data.SysRegs.Reg177660 = (uint16_t) ((Word & 0100) | (PrevWord & ~0100));
             break;
         case (0177662 >> 1):
+#if SMK512
+            // На БК-0010 регистр только читается, по этому зависанию ПЗУ СМК отличает её от БК-0011М
+            if (smk_state.active && !is_bk0011mode()) return CPU_ARG_WRITE_ERR;
+#endif
             Device_Data.SysRegs.WrReg177662 = (uint16_t) Word;
             // TODO: if 0011 ?
             graphics_set_page(Word & 0100000 ? CPU_PAGE61_MEM_ADR : CPU_PAGE51_MEM_ADR, (Word >> 8) & 15);
@@ -564,7 +663,7 @@ TCPU_Arg AT_OVL CPU_WriteB (TCPU_Arg Adr, uint_fast8_t Byte) {
         case (0177716 >> 1):
             if (Word & (1U << 11) && is_bk0011mode()) {
                 ///DBGM_PRINT(("CPU_WriteB -> select_11_page(0%o) ", Word));
-                select_11_page((uint16_t) Word);
+                write_11_page((uint16_t) Word);
             }
             else {
                 Device_Data.SysRegs.WrReg177716 = (uint16_t) Word; // ?? LO byte missed
@@ -580,6 +679,9 @@ TCPU_Arg AT_OVL CPU_WriteB (TCPU_Arg Adr, uint_fast8_t Byte) {
             }
             break;
         default:
+#if SMK512
+            if (smk_state.active && (smk_state.io_flags & SMK_IO_WRITE_BOTH)) break; // попало в ОЗУ СМК
+#endif
             return CPU_ARG_WRITE_ERR;
     }
     return CPU_ARG_WRITE_OK;

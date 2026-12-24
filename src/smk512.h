@@ -1,0 +1,67 @@
+#pragma once
+/*
+ * СМК-512 (АльтПро): ДОЗУ до 512 КБ, ПЗУ v2.05, КНГМД и винчестер (IDE).
+ *
+ * Карта памяти строится из сегментов по 4 КБ, поэтому она целиком ложится на
+ * Device_Data.MemPages[8..15]; отдельно хранится только маска записи.
+ * ДОЗУ живёт в QSPI PSRAM (см. butter_psram.c). Без PSRAM доступен только
+ * вариант БК-0010 + СМК на 64 КБ: он целиком помещается в страницы RAM[],
+ * которые в режиме БК-0010 не используются.
+ */
+#include <pico.h>
+#include <stdint.h>
+#include <stdbool.h>
+#include "config_em.h"
+
+#if PICO_RP2040
+#define SMK512 0
+#define BK_MODES_COUNT 5
+#else
+#define SMK512 1
+#define BK_MODES_COUNT 7
+#endif
+
+#if SMK512
+
+// С этого адреса в страницах СМК начинаются регистры
+#define SMK_IO_ADR 0177000
+
+enum {
+    SMK_IO_READ_OR    = 1, // Sys, All: выше 0177000 читается память OR регистр
+    SMK_IO_WRITE_BOTH = 2  // Hlt10, Hlt11: выше 0177000 запись и в ОЗУ, и в регистр
+};
+
+typedef struct smk_state {
+    uint8_t  active;    // карта памяти построена диспетчером СМК
+    uint16_t mode;      // подключённый режим, биты 0160
+    uint16_t bank;      // подключённая страница, биты 02015
+    uint16_t ext_codes; // биты 014 последней записи в 0177130
+    uint16_t wr_mask;   // бит n - сегмент n*010000 доступен по записи
+    uint8_t  io_flags;  // SMK_IO_*
+    uint8_t  strobe;    // записан код 06, следующая запись переключит режим
+} smk_state_t;
+
+extern smk_state_t smk_state;
+
+static inline bool smk_page_writable(unsigned page) {
+    return smk_state.wr_mask & (1u << page);
+}
+
+bool     smk_mode_available(bk_mode_t mode);
+bool     smk_rom_connected(void);   // ПЗУ на 0160000 (нужно перехвату дисковода)
+void     smk_reset(void);           // включить СМК или сбросить: режим Sys, страница 0
+void     smk_disable(void);
+void     smk_apply_map(void);       // пересобрать MemPages[8..15]
+void     smk_write_ctl(uint16_t w); // запись в 0177130
+void     smk_prepare_for_bin(void); // обычная карта памяти для .BIN из менеджера
+uint16_t smk_start_address(uint16_t reg177716);
+
+// ДОЗУ для снимков состояния
+uint8_t* smk_ram(void);
+uint32_t smk_ram_size(void);        // 0, если ДОЗУ уже лежит в RAM[]
+
+#else
+
+static inline bool smk_mode_available(bk_mode_t mode) { return (unsigned)mode < BK_MODES_COUNT; }
+
+#endif

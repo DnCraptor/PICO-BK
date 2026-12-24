@@ -1,6 +1,7 @@
 #include "fdd.h"
 #include "CPU_ef.h"
 #include "emulator.h"
+#include "smk512.h"
 
 #ifdef BUILD_IN_FDD_GAMES
 #include "FDD0.h"
@@ -49,7 +50,7 @@ size_t fdd1_sz() {
 
 void EmulateFDD() {
     DSK_PRINT(("EmulateFDD enter"));
-    uint16_t table_addr, t = Device_Data.CPU_State.r[3];
+    uint16_t table_addr = Device_Data.CPU_State.r[3], t = table_addr;
     // заполняем блок параметров драйвера дисковода
     TABLE_EMFDD dt = { 0 };
 	register uint16_t v = 0;
@@ -320,7 +321,14 @@ uint16_t GetState() {
 	return m_status;
 }
 
+static uint16_t RdData();
+
 uint16_t GetData() {
+#if SMK512
+	if (smk_state.active && IsEngineOn()) {
+		m_datareg = RdData(); // см. Periodic()
+	}
+#endif
 //	std::lock_guard<std::mutex> lk(m_mutPeriodicBusy);
 	m_status &= ~(FLOPPY_STATUS_MOREDATA);
 	m_bWriteMode = m_bSearchSync = false;
@@ -442,6 +450,11 @@ void Periodic() { // сдвиг на 1 RAW слово на дорожке
 					}
 				}
 */			} else {   // Режим чтения
+#if SMK512
+				// Режимы СМК задаются теми же битами 0177130, что мотор и привод, и "мотор"
+				// остаётся включён. Читать SD-карту на каждой команде нельзя: слово берёт GetData()
+				if (!smk_state.active)
+#endif
 				m_datareg = RdData();
 				if (m_bCRCCalc) {
 				//	add_crc_16_rd((m_shiftreg >> 8) & 0377);

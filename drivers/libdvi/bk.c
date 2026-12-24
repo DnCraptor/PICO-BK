@@ -14,6 +14,7 @@
 #include "config_em.h"
 #include "emulator.h"
 #include "vga.h"
+#include "butter_psram.h"
 
 #define DVI_TIMING0 dvi_timing_720x576p_50hz
 #define DVI_TIMING dvi_timing_800x600p_60hz
@@ -146,6 +147,7 @@ static void __not_in_flash() flash_timings2() {
 	qmi_hw->m[0].timing = 0x60007000 |
 						rxdelay << QMI_M0_TIMING_RXDELAY_LSB |
 						divisor << QMI_M0_TIMING_CLKDIV_LSB;
+	butter_psram_set_timing(khz);
 #endif
     sleep_ms(100);
 	set_sys_clock_khz(khz, true);

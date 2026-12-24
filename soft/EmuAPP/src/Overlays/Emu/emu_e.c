@@ -42,7 +42,7 @@ static bool covox_plus = 0;
 volatile bool is_kbd_joystick = false;
 
 inline static void cleanup_emu_state() {
-    g_conf.cpu_freq     = g_conf.bk0010mode >= BK_0011M_FDD ? 4000000 : 3000000;
+    g_conf.cpu_freq     = bk_cpu_freq(g_conf.bk0010mode);
     g_conf.T            = 0;
     g_conf.CodeAndFlags = 0;
     g_conf.Key          = 0;

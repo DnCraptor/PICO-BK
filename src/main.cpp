@@ -32,6 +32,8 @@ extern "C" {
 #include <stdlib.h>
 #include "fdd.h"
 #include "ram_config.h"
+#include "smk512.h"
+#include "butter_psram.h"
 }
 
 volatile config_em_t g_conf {
@@ -491,6 +493,7 @@ static void __not_in_flash_func(flash_timings)() {
 	qmi_hw->m[0].timing = 0x60007000 |
 						rxdelay << QMI_M0_TIMING_RXDELAY_LSB |
 						divisor << QMI_M0_TIMING_CLKDIV_LSB;
+	butter_psram_set_timing(khz);
 #else
     hw_set_bits(&vreg_and_chip_reset_hw->vreg, VREG_AND_CHIP_RESET_VREG_VSEL_BITS);
 #endif
@@ -560,6 +563,10 @@ int main() {
         bk_init_gray_palettes();
         if (g_conf.dvi_mode == 2) dvi_1024_init_profiles();
     }
+#if SMK512
+    // ДОЗУ СМК-512; второе ядро ещё не запущено, тайминги для новой частоты поставит оно само
+    butter_psram_init();
+#endif
     sem_init(&vga_start_semaphore, 0, 1);
     multicore_launch_core1(render_core);
     sem_release(&vga_start_semaphore);

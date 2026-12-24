@@ -636,11 +636,20 @@ void AT_OVL CPU_Stop (void)
 }
 
 #include "fdd.h"
+#include "smk512.h"
 #include "CPU_i.h"
 static uint16_t m_nFDDCatchAddr, m_nFDDExitCatchAddr = -1;
 
 bool is_fdd_suppored() {
-    return g_conf.bk0010mode == BK_FDD || g_conf.bk0010mode == BK_0011M_FDD;
+    switch (g_conf.bk0010mode) {
+        case BK_FDD:
+        case BK_0011M_FDD:
+        case BK_0010_SMK:
+        case BK_0011M_SMK:
+            return true;
+        default:
+            return false;
+    }
 }
 
 static inline uint16_t GetWordIndirect(uint16_t addr) {
@@ -653,6 +662,8 @@ void set_bk0010mode(bk_mode_t mode) {
     {
     case BK_0011M_FDD:
     case BK_FDD:
+    case BK_0010_SMK:
+    case BK_0011M_SMK:
 		if (0167 == GetWordIndirect(0160016))
 		{
 			// 326 прошивка
@@ -701,7 +712,11 @@ void set_bk0010mode(bk_mode_t mode) {
 }
 
 void AT_OVL CPU_RunInstruction (void) {
-    if ((PC & 0177776) == m_nFDDCatchAddr && is_fdd_suppored()) {
+    if ((PC & 0177776) == m_nFDDCatchAddr && is_fdd_suppored()
+#if SMK512
+        && (!smk_state.active || smk_rom_connected()) // на месте ПЗУ может быть ОЗУ СМК
+#endif
+    ) {
         EmulateFDD();
         PC = m_nFDDExitCatchAddr;
     }
