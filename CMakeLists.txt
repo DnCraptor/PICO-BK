@@ -42,7 +42,7 @@ if((MURM2 AND (PICO_PC OR ZERO OR ZERO2)) OR
     message(FATAL_ERROR "Select at most one board wiring: MURM2, PICO_PC, ZERO, ZERO2")
 endif()
 
-set(BUILD_VERSION "1.5.8")
+set(BUILD_VERSION "1.6.0")
 
 # Target, sound and display are selected through CMake cache (-D options).
 # Without overrides, the legacy default remains MURM2 + I2S + VGA/HDMI.
