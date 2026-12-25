@@ -313,11 +313,15 @@ extern TDevice_Data Device_Data;
 #define CPU_TIMING_BUS_ERROR    64
 #define CPU_TIMING_STOP         64
 
-// Кадр БК: 256 видимых строк, прерывание по вектору 0100, затем 64 служебные строки.
+// Кадр БК: 320 строк, из них 256 видимых. Прерывание по вектору 0100 приходит через строку после
+// последней видимой, и до начала следующего экрана остаётся 63 строки.
 // Строка - 64 мкс, на 4 МГц это 256 тактов, кадр - 81920 тактов (48,8 Гц).
+#define FRAME_LINES             320
 #define FRAME_LINE_TICKS        256
-#define FRAME_BLANK_LINES       64
-#define FRAME_TICKS             ((256 + FRAME_BLANK_LINES) * FRAME_LINE_TICKS)
+#define FRAME_BLANK_LINES       63
+#define FRAME_TICKS             (FRAME_LINES * FRAME_LINE_TICKS)
+// Из 256 тактов строки изображение занимает первые 2/3, остальное - гашение
+#define FRAME_LINE_VISIBLE      171
 extern uint32_t CPU_frame_start; // момент последнего прерывания кадра, в тактах CPU_State.Time
 
 // однооперандные расчётные

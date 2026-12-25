@@ -66,7 +66,8 @@ static void palette_sync_to_beam(void) {
         else prev[n] = t;
         n++;
     }
-    const uint32_t line = t / FRAME_LINE_TICKS;
+    // Палитра, записанная во время гашения или в правой части строки, видна со следующей строки.
+    const uint32_t line = (t + FRAME_LINE_TICKS - FRAME_LINE_VISIBLE / 2) / FRAME_LINE_TICKS;
     graphics_beam_to_line(line > FRAME_BLANK_LINES ? line - FRAME_BLANK_LINES : 0);
 }
 

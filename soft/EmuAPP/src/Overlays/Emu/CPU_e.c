@@ -1211,6 +1211,15 @@ void AT_OVL CPU_RunInstruction (void) {
                         DEBUG_PRINT (("-%o=%o=>PC", (int) ((OpCode & 077) * 2), (int) PC));
                     }
                     CPU_CALC_TIMING (CPU_TIMING_SOB);
+                    // На БК-0011М цикл из SOB идёт 64/3 такта на команду, ровно 12 команд на строку экрана.
+                    // По таким циклам программы отсчитывают строки, и целые 21 дают уход до 4 строк за кадр.
+                    if (is_bk0011mode()) {
+                        static uint_fast8_t sob_thirds = 0;
+                        if (++sob_thirds == 3) {
+                            sob_thirds = 0;
+                            CPU_CALC_TIMING (1);
+                        }
+                    }
                     break;
             }
             else goto InvalidOpCode;
