@@ -50,6 +50,25 @@ inline static void cleanup_emu_state() {
     g_conf.RunState     = 0;
 }
 
+// Ждёт, пока реальное время догонит эмулируемое. *start - момент SysTick (счёт вниз, 24 бита), к которому
+// эмуляция уже привязана; он сдвигается ровно на budget тактов ARM, поэтому накладные расходы цикла и
+// небольшие опоздания навёрстываются. Отставание больше max_lag (чтение с SD, меню) отбрасывается.
+inline static void pace_wait(uint32_t* start, uint32_t budget, uint32_t max_lag) {
+    uint32_t now = systick_hw->cvr;
+    if (budget < 0x800000) {
+        uint32_t passed = (*start - now) & 0xFFFFFF;
+        while (passed < budget) {
+            now = systick_hw->cvr;
+            passed = (*start - now) & 0xFFFFFF;
+        }
+        if (passed - budget <= max_lag) {
+            *start = (*start - budget) & 0xFFFFFF;
+            return;
+        }
+    }
+    *start = now;
+}
+
 void AT_OVL emu_start () {
     cleanup_emu_state();
     KBD_PRINT(("Initial state: CodeAndFlags: %Xh Key: %Xh LastKey: %Xh CPU_State.Flags: %Xh",
@@ -61,11 +80,10 @@ void AT_OVL emu_start () {
     systick_hw->cvr = 0;         // current value
     systick_hw->csr = (1 << 0) | (1 << 2);  // ENABLE = бит 0, CLKSOURCE = бит 2
     uint32_t kbd_divider = 0;
+    // Не сбрасывается в каждой итерации: время manager(), USB/клавиатуры, таймера и самого
+    // цикла тоже входит в бюджет реального времени, иначе эмуляция замедляется.
+    uint32_t startTicks = systick_hw->cvr;
     while (1) {
-        // SysTick запущен до manager(), чтобы время USB/клавиатуры учитывалось
-        // в бюджете реального времени итерации. Иначе при частом нажатии клавиш
-        // tuh_task() добавляет неучтённую задержку и эмуляция замедляется.
-        uint32_t startTicks = systick_hw->cvr;
         // Вызываем manager (с keyboard_tick внутри) не каждую инструкцию,
         // а ~раз в 1 мс (каждые ~256 итераций). Это уменьшает влияние
         // tuh_task() на тайминг бипера при нажатии клавиш.
@@ -90,20 +108,13 @@ void AT_OVL emu_start () {
                 CPU_RunInstruction ();
             }
             g_conf.T    = Device_Data.CPU_State.Time;
+            startTicks  = systick_hw->cvr;
         }
         else {
             CPU_RunInstruction ();
             uint32_t dT = Device_Data.CPU_State.Time - g_conf.T; // BM1 emulated ticks passed
-            // Считаем прошедшие такты ARM (включая время manager/keyboard)
-            uint32_t cvr_now = systick_hw->cvr;
-            uint32_t dTicks = startTicks >= cvr_now ? startTicks - cvr_now : startTicks + (0xFFFFFF - cvr_now) + 1; // ARM Cortex ticks passed
-            if (dT < 0x7FFFFFFF && dT > 0 && dTicks > 0) { // W/A for overload
-                // wait for the same time as for emulated CPU
-                while(dT * armFreqDivEmu > dTicks) {
-                    cvr_now = systick_hw->cvr;
-                    dTicks = startTicks >= cvr_now ? startTicks - cvr_now : startTicks + (0xFFFFFF - cvr_now) + 1; // ARM Cortex ticks passed
-                }
-            }
+            if (dT < 0x10000) pace_wait(&startTicks, dT * armFreqDivEmu, 4096 * armFreqDivEmu); // до ~1 мс отставания
+            else startTicks = systick_hw->cvr; // время эмуляции сброшено
             g_conf.T    = Device_Data.CPU_State.Time;
         }
         // Вся периодика

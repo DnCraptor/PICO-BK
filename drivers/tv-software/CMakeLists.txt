@@ -7,7 +7,7 @@ target_link_libraries(tv-software INTERFACE
         hardware_clocks
         hardware_dma
         hardware_irq
-        vga-nextgen          # provides get_graphics_buffer(), vsync_ptr, enum graphics_mode_t
+        vga-nextgen          # provides get_graphics_buffer(), enum graphics_mode_t
 )
 
 target_include_directories(tv-software INTERFACE
