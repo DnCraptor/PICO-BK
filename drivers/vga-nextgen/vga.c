@@ -112,7 +112,6 @@ volatile uint16_t covox_mix = 0x0F;
 void graphics_inc_palleter_offset() {
     g_conf.graphics_pallette_idx++;
     if (g_conf.graphics_pallette_idx > 0b1111) g_conf.graphics_pallette_idx = 0;
-    dvi_1024_refresh_renderer();
 }
 
 #ifndef SELECT_TV
@@ -351,7 +350,7 @@ inline static void dma_handler_VGA_impl() {
         }
         case BK_256x256x2: {
             current_palette = (g_conf.color_mode == BK_COLOR_GRAY) ? gray_palette : palette;
-            current_palette += g_conf.graphics_pallette_idx * 4;
+            current_palette += bk_line_palette[y] * 4;
             register uint16_t m = (3 << 6) | (pallete_mask << 4) | (pallete_mask << 2) | pallete_mask; // TODO: outside
             m |= m << 8;
             //2bit buf
@@ -547,13 +546,25 @@ void graphics_set_page(uint8_t* buffer, uint8_t pallette_idx) {
     g_conf.v_buff_offset = buffer - RAM;
     graphics_buffer = buffer;
     g_conf.graphics_pallette_idx = pallette_idx;
-    dvi_1024_refresh_renderer();
 };
 #endif
 
+uint8_t bk_line_palette[BK_SCREEN_LINES];
+static uint beam_line = 0; // до этой строки палитра текущего кадра уже записана
+
+void graphics_beam_to_line(uint line) {
+    const uint8_t idx = g_conf.graphics_pallette_idx & 15;
+    if (line > BK_SCREEN_LINES) line = BK_SCREEN_LINES;
+    while (beam_line < line) bk_line_palette[beam_line++] = idx;
+}
+
+void graphics_beam_frame(void) {
+    graphics_beam_to_line(BK_SCREEN_LINES);
+    beam_line = 0;
+}
+
 void graphics_set_pallette_idx(uint8_t pallette_idx) {
     g_conf.graphics_pallette_idx = pallette_idx;
-    dvi_1024_refresh_renderer();
 };
 
 void graphics_shift_screen(uint16_t Word) {

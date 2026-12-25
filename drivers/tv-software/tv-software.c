@@ -655,7 +655,7 @@ static bool __time_critical_func(video_timer_callbackTV)(repeating_timer_t* rt) 
                         case BK_256x256x2: {
                             uint8_t* input_buffer8 = bk_get_line(y);
                             uint32_t lut32;
-                            switch(g_conf.graphics_pallette_idx) {
+                            switch(bk_line_palette[y & (BK_SCREEN_LINES - 1)]) {
                                 case 15: // WGC
                                     if (pallete_mask == 3)
                                         lut32 = ((215 << 24) | (220 << 16) | (224 << 8) | 200);

@@ -50,6 +50,26 @@ volatile uint16_t az_covox_R = 0;
 биты 8-15 не используются, "1".
 */
 
+// Строки, которые луч уже прошёл, остаются в прежней палитре: программы меняют её посреди кадра
+static void palette_sync_to_beam(void) {
+    // Прерывание ждёт конца текущей команды, и запись гуляет от кадра к кадру на доли строки. Чтобы граница
+    // не прыгала через стык строк, сдвиг меньше половины строки относительно прошлого кадра не учитываем.
+    static uint32_t prev[8], frame;
+    static uint_fast8_t n;
+    uint32_t t = Device_Data.CPU_State.Time - CPU_frame_start;
+    if (frame != CPU_frame_start) {
+        frame = CPU_frame_start;
+        n = 0;
+    }
+    if (n < sizeof(prev) / sizeof(prev[0])) {
+        if (t - prev[n] + FRAME_LINE_TICKS / 2 < FRAME_LINE_TICKS) t = prev[n];
+        else prev[n] = t;
+        n++;
+    }
+    const uint32_t line = t / FRAME_LINE_TICKS;
+    graphics_beam_to_line(line > FRAME_BLANK_LINES ? line - FRAME_BLANK_LINES : 0);
+}
+
 void AT_OVL CPU_TimerRun (void)
 {
     DEBUG_PRINT(("CPU_TimerRun"));
@@ -410,6 +430,7 @@ TCPU_Arg AT_OVL CPU_WriteW (TCPU_Arg Adr, uint_fast16_t Word) {
             Device_Data.SysRegs.WrReg177662 = (uint16_t) Word;
             // Разряд 14 - управляет включением системного таймера. При значении 0 таймер выключен, при 1 - включен.
             // TODO: if 0011
+            palette_sync_to_beam();
             graphics_set_page(Word & 0100000 ? CPU_PAGE61_MEM_ADR : CPU_PAGE51_MEM_ADR, (Word >> 8) & 15);
             break;
         case (0177664 >> 1):
@@ -603,6 +624,7 @@ TCPU_Arg AT_OVL CPU_WriteB (TCPU_Arg Adr, uint_fast8_t Byte) {
 #endif
             Device_Data.SysRegs.WrReg177662 = (uint16_t) Word;
             // TODO: if 0011 ?
+            palette_sync_to_beam();
             graphics_set_page(Word & 0100000 ? CPU_PAGE61_MEM_ADR : CPU_PAGE51_MEM_ADR, (Word >> 8) & 15);
             break;
         case (0177664 >> 1):

@@ -201,11 +201,11 @@ static inline void memcpy32(uint32_t* target, const uint32_t* src, const size_t 
 }
 
 // GrS scanline encoder: independent hot path, no per-line mode test.
-static uint32_t* __not_in_flash_func(dvi_on_core1_720x576_gray)(uint32_t *tmdsbuf, const uint64_t *b, uint height) {
+static uint32_t* __not_in_flash_func(dvi_on_core1_720x576_gray)(uint32_t *tmdsbuf, uint height) {
     for (uint y = 0; y < height; ++y) {
         register uint32_t* bk_page = (uint32_t*)get_graphics_buffer(y);
         queue_remove_blocking_u32(&dvi0.q_tmds_free, &tmdsbuf);
-        tmds_encode_2bpp_bk_720_b(b);
+        tmds_encode_2bpp_bk_720_b(bk_gray_pairs[bk_line_palette[y]]);
         memcpy32(tmdsbuf + DWORDS_PER_PLANE, tmdsbuf, DWORDS_PER_PLANE);
         memcpy32(tmdsbuf + 2 * DWORDS_PER_PLANE, tmdsbuf, DWORDS_PER_PLANE);
         queue_add_blocking_u32(&dvi0.q_tmds_valid, &tmdsbuf);
@@ -252,19 +252,15 @@ static void __not_in_flash_func(dvi_on_core1_720x576)() {
                 }
                 const uint height = g_conf.graphics_buffer_height;
                 if (g_conf.color_mode == BK_COLOR_GRAY) {
-                    tmdsbuf = dvi_on_core1_720x576_gray(tmdsbuf,
-                        bk_gray_pairs[g_conf.graphics_pallette_idx & 15], height);
+                    tmdsbuf = dvi_on_core1_720x576_gray(tmdsbuf, height);
                 } else {
-                    const tmds_2bpp_tables_bk_t* t = &tmds_2bpp_tables_bk[g_conf.graphics_pallette_idx & 15];
-                    register const uint64_t* b = t->b;
-                    register const uint64_t* g = t->g;
-                    register const uint64_t* r = t->r;
                     for (uint y = 0; y < height; ++y) {
+                        register const tmds_2bpp_tables_bk_t* t = &tmds_2bpp_tables_bk[bk_line_palette[y]];
                         register uint32_t* bk_page = (uint32_t*)get_graphics_buffer(y);
                         queue_remove_blocking_u32(&dvi0.q_tmds_free, &tmdsbuf);
-                        tmds_encode_2bpp_bk_720_b(b);
-                        tmds_encode_2bpp_bk_720_g(g);
-                        tmds_encode_2bpp_bk_720_r(r);
+                        tmds_encode_2bpp_bk_720_b(t->b);
+                        tmds_encode_2bpp_bk_720_g(t->g);
+                        tmds_encode_2bpp_bk_720_r(t->r);
                         queue_add_blocking_u32(&dvi0.q_tmds_valid, &tmdsbuf);
                     }
                 }
@@ -303,11 +299,11 @@ static void __not_in_flash_func(dvi_on_core1_720x576)() {
 }
 
 // GrS scanline encoder: independent hot path, no per-line mode test.
-static uint32_t* __not_in_flash_func(dvi_on_core1_800x600_gray)(uint32_t *tmdsbuf, const uint64_t *b, uint height) {
+static uint32_t* __not_in_flash_func(dvi_on_core1_800x600_gray)(uint32_t *tmdsbuf, uint height) {
     for (uint y = 0; y < height; ++y) {
         register uint32_t* bk_page = (uint32_t*)get_graphics_buffer(y);
         queue_remove_blocking_u32(&dvi0.q_tmds_free, &tmdsbuf);
-        tmds_encode_2bpp_bk_800_b(b);
+        tmds_encode_2bpp_bk_800_b(bk_gray_pairs[bk_line_palette[y]]);
         memcpy32(tmdsbuf + DWORDS_PER_PLANE, tmdsbuf, DWORDS_PER_PLANE);
         memcpy32(tmdsbuf + 2 * DWORDS_PER_PLANE, tmdsbuf, DWORDS_PER_PLANE);
         queue_add_blocking_u32(&dvi0.q_tmds_valid, &tmdsbuf);
@@ -354,19 +350,15 @@ static void __not_in_flash_func(dvi_on_core1_800x600)() {
                 }
                 const uint height = g_conf.graphics_buffer_height;
                 if (g_conf.color_mode == BK_COLOR_GRAY) {
-                    tmdsbuf = dvi_on_core1_800x600_gray(tmdsbuf,
-                        bk_gray_pairs[g_conf.graphics_pallette_idx & 15], height);
+                    tmdsbuf = dvi_on_core1_800x600_gray(tmdsbuf, height);
                 } else {
-                    const tmds_2bpp_tables_bk_t* t = &tmds_2bpp_tables_bk[g_conf.graphics_pallette_idx & 15];
-                    register const uint64_t* b = t->b;
-                    register const uint64_t* g = t->g;
-                    register const uint64_t* r = t->r;
                     for (uint y = 0; y < height; ++y) {
+                        register const tmds_2bpp_tables_bk_t* t = &tmds_2bpp_tables_bk[bk_line_palette[y]];
                         register uint32_t* bk_page = (uint32_t*)get_graphics_buffer(y);
                         queue_remove_blocking_u32(&dvi0.q_tmds_free, &tmdsbuf);
-                        tmds_encode_2bpp_bk_800_b(b);
-                        tmds_encode_2bpp_bk_800_g(g);
-                        tmds_encode_2bpp_bk_800_r(r);
+                        tmds_encode_2bpp_bk_800_b(t->b);
+                        tmds_encode_2bpp_bk_800_g(t->g);
+                        tmds_encode_2bpp_bk_800_r(t->r);
                         queue_add_blocking_u32(&dvi0.q_tmds_valid, &tmdsbuf);
                     }
                 }
@@ -429,7 +421,7 @@ static inline __attribute__((always_inline)) uint32_t *bk_1024_cursor_next(bk_10
 }
 
 // Immutable after core-0 startup. A single aligned pointer publication
-// changes both the frame encoder and all three TMDS palette pointers.
+// changes both the frame encoder and the RGB/GrS set of TMDS palettes.
 typedef struct dvi_1024_profile_s dvi_1024_profile_t;
 typedef void (*dvi_1024_encoder_t)(const dvi_1024_profile_t *);
 struct dvi_1024_profile_s {
@@ -445,17 +437,17 @@ static dvi_1024_profile_t dvi_1024_text_profile;
 static dvi_1024_profile_t dvi_1024_bw_profile;
 static const dvi_1024_profile_t *volatile dvi_1024_active_profile;
 
-// Publish only on changes to video mode, palette or RGB/GrS setting.
+// Publish only on changes to video mode or RGB/GrS setting.
 // This runs on core 0, never from a DMA interrupt or the render loop.
 void dvi_1024_select_renderer(enum graphics_mode_t mode) {
     const dvi_1024_profile_t *profile;
     if (mode == TEXTMODE_ || mode == TEXTMODE_80x30) {
         profile = &dvi_1024_text_profile;
     } else if (mode == BK_256x256x2) {
-        const uint palette = g_conf.graphics_pallette_idx & 15u;
+        // The palette is picked per scanline: publish the base of the array.
         profile = (g_conf.color_mode == BK_COLOR_GRAY)
-            ? &dvi_1024_gray_profiles[palette]
-            : &dvi_1024_rgb_profiles[palette];
+            ? dvi_1024_gray_profiles
+            : dvi_1024_rgb_profiles;
     } else {
         profile = &dvi_1024_bw_profile;
     }
@@ -506,22 +498,20 @@ static __attribute__((noinline)) void __not_in_flash_func(dvi_on_core1_1024x768_
     }
 }
 
-// RGB and GrS use the identical 2-bpp encoder. Its three tables were
-// selected on core 0, so the scanline loop has no mode or palette tests.
+// RGB and GrS use the identical 2-bpp encoder. The array of 16 profiles was
+// selected on core 0, so the scanline loop only indexes it by line palette.
 static __attribute__((noinline)) void __scratch_x("dvi_on_core1_1024x768_2bpp")
  dvi_on_core1_1024x768_2bpp(const dvi_1024_profile_t *profile) {
-    register uint32_t *b = profile->b;
-    register uint32_t *g = profile->g;
-    register uint32_t *r = profile->r;
     uint32_t *tmdsbuf;
     register const uint height = g_conf.graphics_buffer_height;
     bk_1024_cursor_t cursor = bk_1024_cursor_init();
     for (register uint y = 0; y < height; ++y) {
         register uint32_t *bk_page = bk_1024_cursor_next(&cursor);
         queue_remove_blocking_u32(&dvi0.q_tmds_free, &tmdsbuf);
-        tmds_encode_2bpp_bk_1024(bk_page, tmdsbuf, b);
-        tmds_encode_2bpp_bk_1024(bk_page, tmdsbuf + BK_1024_PLANE_WORDS, g);
-        tmds_encode_2bpp_bk_1024(bk_page, tmdsbuf + 2 * BK_1024_PLANE_WORDS, r);
+        register const dvi_1024_profile_t *p = &profile[bk_line_palette[y]];
+        tmds_encode_2bpp_bk_1024(bk_page, tmdsbuf, p->b);
+        tmds_encode_2bpp_bk_1024(bk_page, tmdsbuf + BK_1024_PLANE_WORDS, p->g);
+        tmds_encode_2bpp_bk_1024(bk_page, tmdsbuf + 2 * BK_1024_PLANE_WORDS, p->r);
         queue_add_blocking_u32(&dvi0.q_tmds_valid, &tmdsbuf);
     }
     dvi_on_core1_1024x768_blank_tail(height);

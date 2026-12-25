@@ -61,3 +61,12 @@ bool restore_video_ram();
 void graphics_set_page(uint8_t* buffer, uint8_t pallette_idx);
 
 void graphics_set_pallette_idx(uint8_t pallette_idx);
+
+// Палитра каждой видимой строки БК: на БК-0011М её меняют посреди кадра.
+// Драйверы берут палитру отсюда, а не из g_conf.graphics_pallette_idx.
+#define BK_SCREEN_LINES 256
+extern uint8_t bk_line_palette[BK_SCREEN_LINES];
+// Луч дошёл до строки line: все строки выше неё закрепляются за текущей палитрой
+void graphics_beam_to_line(unsigned int line);
+// Луч прошёл все видимые строки кадра
+void graphics_beam_frame(void);
