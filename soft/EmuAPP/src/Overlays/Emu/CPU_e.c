@@ -10,7 +10,11 @@
 #include "Debug.h"
 #include "emt36_bin.h"
 
-volatile bool vsync = 0;
+// Кадр БК: 320 строк по 64 мкс, на 4 МГц это 81920 тактов (48,8 Гц). Прерывание по вектору 0100
+// считается по тактам процессора, а не по кадрам монитора: на 60 Гц программам, рассчитанным
+// на длину кадра БК, не хватает времени на обработчик.
+#define FRAME_TICKS (320 * 64 * 4)
+static uint32_t frame_start = 0;
 
 #define AT_OVL __attribute__((section(".ovl3_e.text")))
 
@@ -730,8 +734,9 @@ void AT_OVL CPU_RunInstruction (void) {
     TCPU_Psw Psw = PSW;
 
     if (CPU_WAIT_STATE || ((Psw & 0200) == 0)) {
-        if (vsync) { // 50 Hz interrupt
-            vsync = false;
+        const uint32_t passed = Device_Data.CPU_State.Time - frame_start;
+        if (passed >= FRAME_TICKS) {
+            frame_start += passed - passed % FRAME_TICKS;
             if (is_bk0011mode() && !(Device_Data.SysRegs.WrReg177662 & (1 << 14))) {
                 DEBUG_PRINT (("               INTERRUPT VEC=100"));
                 CPU_INST_INTERRUPT (0100);

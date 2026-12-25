@@ -25,8 +25,6 @@ static inline void dvi_1024_refresh_renderer(void) {
 }
 
 int pallete_mask = 3; // 11 - 2 bits
-extern uint8_t volatile vsync;
-uint8_t* vsync_ptr = &vsync;
 uint8_t* font = font_8x16;
 uint8_t font_height = 16;
 uint8_t font_shift = 4;
@@ -124,17 +122,10 @@ inline static void dma_handler_VGA_impl() {
     static uint32_t screen_line = 0;
     static uint8_t* input_buffer = NULL;
     static uint32_t* * prev_output_buffer = 0;
-    static uint32_t screen_lines = 0;
-    static const uint32_t d_lines = 806 * 60 / 50; // 967
 
     static bool blinker = true;
     gpio_put(PICO_DEFAULT_LED_PIN, blinker);
     blinker = !blinker;
-
-    if (screen_lines == d_lines) {
-        screen_lines = 0;
-        *vsync_ptr = 1;
-    }
 
     if (screen_line == N_lines_total) {
         screen_line = 0;
@@ -161,14 +152,12 @@ inline static void dma_handler_VGA_impl() {
         else
             dma_channel_set_read_addr(dma_chan_ctrl, &lines_pattern[0], false);
         screen_line++;
-        screen_lines++;
         return;
     }
 
     if (!(input_buffer)) {
         dma_channel_set_read_addr(dma_chan_ctrl, &lines_pattern[0], false);
         screen_line++;
-        screen_lines++;
         return;
     } //если нет видеобуфера - рисуем пустую строку
 
@@ -183,7 +172,6 @@ inline static void dma_handler_VGA_impl() {
                 if (prev_output_buffer) output_buffer = prev_output_buffer;
                 dma_channel_set_read_addr(dma_chan_ctrl, output_buffer, false);
                 screen_line++;
-                screen_lines++;
                 return;
             }
             prev_output_buffer = output_buffer;
@@ -213,7 +201,6 @@ inline static void dma_handler_VGA_impl() {
             }
             dma_channel_set_read_addr(dma_chan_ctrl, output_buffer, false);
             screen_line++;
-            screen_lines++;
             return;
         }
         case TEXTMODE_:
@@ -240,13 +227,11 @@ inline static void dma_handler_VGA_impl() {
             }
             dma_channel_set_read_addr(dma_chan_ctrl, output_buffer, false);
             screen_line++;
-            screen_lines++;
             return;
         } else {
             if (screen_line & 1) {
                 dma_channel_set_read_addr(dma_chan_ctrl, prev_output_buffer, false);
                 screen_line++;
-                screen_lines++;
                 return;
             }
             register uint16_t* output_buffer_16bit = (uint16_t *)*output_buffer;
@@ -286,20 +271,17 @@ inline static void dma_handler_VGA_impl() {
             dma_channel_set_read_addr(dma_chan_ctrl, output_buffer, false);
             prev_output_buffer = output_buffer;
             screen_line++;
-            screen_lines++;
             return;
         }
         default: {
             dma_channel_set_read_addr(dma_chan_ctrl, &lines_pattern[0], false); // TODO: ensue it is required
             screen_line++;
-            screen_lines++;
             return;
         }
     }
     if (y < 0) {
         dma_channel_set_read_addr(dma_chan_ctrl, &lines_pattern[0], false); // TODO: ensue it is required
         screen_line++;
-        screen_lines++;
         return;
     }
     uint graphics_buffer_height = g_conf.graphics_buffer_height;
@@ -317,7 +299,6 @@ inline static void dma_handler_VGA_impl() {
         }
         dma_channel_set_read_addr(dma_chan_ctrl, output_buffer, false);
         screen_line++;
-        screen_lines++;
         return;
     };
     int addr_in_buf = 64 * (y + g_conf.shift_y - 0330);
@@ -349,7 +330,6 @@ inline static void dma_handler_VGA_impl() {
     int width = MIN((visible_line_size - ((graphics_buffer_shift_x > 0) ? (graphics_buffer_shift_x) : 0)), max_width);
     if (width < 0) {
         screen_line++;
-        screen_lines++;
         return; // TODO: detect a case
     }
     // TODO: Упростить
@@ -392,7 +372,6 @@ inline static void dma_handler_VGA_impl() {
     }
     dma_channel_set_read_addr(dma_chan_ctrl, output_buffer, false);
     screen_line++;
-    screen_lines++;
 }
 
 // to start sound later

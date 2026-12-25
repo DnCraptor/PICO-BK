@@ -274,7 +274,6 @@ static void __not_in_flash_func(dvi_on_core1_720x576)() {
                     memcpy32(tmdsbuf, blank, sizeof(blank) >> 2);
                     queue_add_blocking_u32(&dvi0.q_tmds_valid, &tmdsbuf);
                 }
-                *vsync_ptr = 1;
                 break;
             }
             default: { // 512*256
@@ -297,7 +296,6 @@ static void __not_in_flash_func(dvi_on_core1_720x576)() {
                     memcpy32(tmdsbuf, blank, sizeof(blank) >> 2);
                     queue_add_blocking_u32(&dvi0.q_tmds_valid, &tmdsbuf);
                 }
-                *vsync_ptr = 1;
                 break;
             }
         }
@@ -378,7 +376,6 @@ static void __not_in_flash_func(dvi_on_core1_800x600)() {
                     memcpy32(tmdsbuf, blank, sizeof(blank) >> 2);
                     queue_add_blocking_u32(&dvi0.q_tmds_valid, &tmdsbuf);
                 }
-                *vsync_ptr = 1;
                 break;
             }
             default: { // 512*256
@@ -401,7 +398,6 @@ static void __not_in_flash_func(dvi_on_core1_800x600)() {
                     memcpy32(tmdsbuf, blank, sizeof(blank) >> 2);
                     queue_add_blocking_u32(&dvi0.q_tmds_valid, &tmdsbuf);
                 }
-                *vsync_ptr = 1;
                 break;
             }
         }
@@ -498,7 +494,6 @@ static __attribute__((noinline)) void __not_in_flash_func(dvi_on_core1_1024x768_
         memcpy32(tmdsbuf + 2 * BK_1024_PLANE_WORDS, tmdsbuf, BK_1024_PLANE_WORDS);
         queue_add_blocking_u32(&dvi0.q_tmds_valid, &tmdsbuf);
     }
-    *vsync_ptr = 1;
 }
 
 // In short-screen modes the DVI consumer still needs all 256 lines.
@@ -530,7 +525,6 @@ static __attribute__((noinline)) void __scratch_x("dvi_on_core1_1024x768_2bpp")
         queue_add_blocking_u32(&dvi0.q_tmds_valid, &tmdsbuf);
     }
     dvi_on_core1_1024x768_blank_tail(height);
-    *vsync_ptr = 1;
 }
 
 // Runs once on core 0, after bk_init_gray_palettes(), before core 1 starts.

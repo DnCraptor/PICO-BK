@@ -111,7 +111,6 @@ uint8_t* __not_in_flash() get_graphics_buffer(int y) {
     return graphics_buffer.data + addr_in_buf;
 }
 static inline uint8_t* bk_get_line(int y) { return get_graphics_buffer(y); }
-static inline void     bk_vsync(void)     { *vsync_ptr = 1; }
 
 //пины
 //пин синхросигнала(для совместимости с RGB по ч.б.) 0-7
@@ -415,7 +414,6 @@ static bool __time_critical_func(video_timer_callbackTV)(repeating_timer_t* rt) 
         if (line_active >= video_mode.N_lines) {
             line_active = 0;
             frame_i++;
-            bk_vsync();
         }
 
         lines_buf_inx = (lines_buf_inx + 1) % N_LINE_BUF;

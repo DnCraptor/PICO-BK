@@ -36,7 +36,7 @@
 #define graphics_set_bgcolor    _vga_graphics_set_bgcolor
 #define graphics_set_mode       _vga_graphics_set_mode
 
-#include "vga.h"   /* enum graphics_mode_t, get_graphics_buffer(), vsync_ptr */
+#include "vga.h"   /* enum graphics_mode_t, get_graphics_buffer() */
 
 #undef graphics_set_flashmode
 #undef graphics_set_bgcolor
