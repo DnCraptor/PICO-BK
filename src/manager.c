@@ -1086,11 +1086,15 @@ typedef struct drive_state {
     const char* lbl;
 } drive_state_t;
 
-static drive_state_t drives_states[4] = {
+// первые 4 пишутся в снимок .BKE
+static drive_state_t drives_states[] = {
     { { 0 }, "FDD0" },
     { { 0 }, "FDD1" },
     { { 0 }, "FDD2" },
-    { { 0 }, "FDD3" }
+    { { 0 }, "FDD3" },
+#if SMK512
+    { { 0 }, "HDD0" }, // HDD_DRIVE_NUM
+#endif
 };
 
 void notify_image_insert_action(uint8_t drivenum, char *pathname) {
@@ -2105,12 +2109,12 @@ static inline void fill_panel(file_panel_desc_t* p) {
         file_info_t* fp = &files_info[fn];
         if (start_file_offset <= p->files_number && y <= LAST_FILE_LINE_ON_PANEL_Y) {
             char* filename = fp->name;
-            snprintf(line, text_buffer_width, "%s\\%s", p->path, fp->name);
+            snprintf(line, text_buffer_width, "%s\\%s", strlen(p->path) > 1 ? p->path : "", fp->name);
 #if EXT_DRIVES_MOUNT
             if (!p->in_dos)
 #endif
-            for (int i = 0; i < 4; ++i) { // mark mounted drived by labels FDD0,FDD1,FDD2,FDD3...
-                if (drives_states[i].path && strncmp(drives_states[i].path, line, text_buffer_width) == 0) {
+            for (int i = 0; i < sizeof(drives_states) / sizeof(drives_states[0]); ++i) { // mark mounted drives by labels FDD0..FDD3, HDD0
+                if (strncasecmp(drives_states[i].path, line, text_buffer_width) == 0) {
                     snprintf(line, p->width, "%s", fp->name);
                     for (int j = strlen(fp->name); j < p->width - 6; ++j) {
                         line[j] = ' ';
@@ -2372,8 +2376,40 @@ static const line_t drive_num_lns[] = {
     { -1, " FDD0 (A:) " },
     { -1, " FDD1 (B:) " },
     { -1, " FDD2 (C:) " },
-    { -1, " FDD3 (D:) " }
+    { -1, " FDD3 (D:) " },
+#if SMK512
+    { -1, " HDD0 (IDE)" }, // HDD_DRIVE_NUM
+#endif
 };
+
+#if SMK512
+static bool run_hdd(char* path) {
+    enterPressed = false;
+    if (!smk_ide_mount(path)) {
+        const line_t lns[2] = {
+            { -1, "Unable to mount hard disk image" },
+            { -1, path }
+        };
+        const lines_t lines = { 2, 3, lns };
+        draw_box(DIALOG_X, DIALOG_Y, DIALOG_WIDTH, 10, "Error", &lines);
+        sleep_ms(1500);
+        redraw_window();
+        return false;
+    }
+    emt36_bin_disarm();
+    if (g_conf.bk0010mode != BK_0010_SMK && g_conf.bk0010mode != BK_0011M_SMK) {
+        set_bk0010mode(smk_mode_available(BK_0011M_SMK) ? BK_0011M_SMK : BK_0010_SMK);
+    }
+    if (altPressed) {
+        redraw_window();
+        return false;
+    }
+    smk_set_boot_floppy(false);
+    reset(0);
+    mark_to_exit_flag = true;
+    return true;
+}
+#endif
 
 static inline bool run_img(char* path) {
     DBGM_PRINT(("run_img: %s, ctrlPressed: %d", path, ctrlPressed));
@@ -2398,12 +2434,14 @@ static inline bool run_img(char* path) {
         return true;
     }
 #endif
-    const lines_t lines = { 4, 1, drive_num_lns };
+    const int drives = sizeof(drive_num_lns) / sizeof(drive_num_lns[0]);
+    const int height = drives + 4;
+    const lines_t lines = { drives, 1, drive_num_lns };
     int mount_as = draw_selector(
         (text_buffer_width - 30) / 2,
-        (text_buffer_height - 8) / 2,
+        (text_buffer_height - height) / 2,
         30,
-        8,
+        height,
         "Device to mount", &lines, 2, "Hold ALT - noreboot"
     );
     if (escWasPressed) {
@@ -2412,6 +2450,9 @@ static inline bool run_img(char* path) {
         redraw_window();
         return false;
     }
+#if SMK512
+    if (mount_as == HDD_DRIVE_NUM) return run_hdd(path);
+#endif
     if (insertdisk(mount_as, 819200, 0, path) != 0) {
         redraw_window();
         return false;
@@ -2424,38 +2465,13 @@ static inline bool run_img(char* path) {
         redraw_window();
         return false;
     }
-    reset(0);
-    mark_to_exit_flag = true;
-    return true;
-}
-
 #if SMK512
-static bool run_hdi(char* path) {
-    enterPressed = false;
-    if (!smk_ide_mount(path)) {
-        const line_t lns[2] = {
-            { -1, "Unable to mount hard disk image" },
-            { -1, path }
-        };
-        const lines_t lines = { 2, 3, lns };
-        draw_box(DIALOG_X, DIALOG_Y, DIALOG_WIDTH, 10, "Error", &lines);
-        sleep_ms(1500);
-        redraw_window();
-        return false;
-    }
-    emt36_bin_disarm();
-    if (g_conf.bk0010mode != BK_0010_SMK && g_conf.bk0010mode != BK_0011M_SMK) {
-        set_bk0010mode(smk_mode_available(BK_0011M_SMK) ? BK_0011M_SMK : BK_0010_SMK);
-    }
-    if (altPressed) {
-        redraw_window();
-        return false;
-    }
+    if (mount_as == 0) smk_set_boot_floppy(true);
+#endif
     reset(0);
     mark_to_exit_flag = true;
     return true;
 }
-#endif
 
 static file_info_t* selected_file() {
     int start_file_offset = psp->indexes[psp->level].start_file_offset;
@@ -2560,7 +2576,7 @@ static inline void enter_pressed() {
         } else if (!strcasecmp(fp->name + slen - 4, ".hdi")) {
             char path[256];
             construct_full_name(path, psp->path, fp->name);
-            run_hdi(path);
+            run_hdd(path);
             return;
 #endif
         }

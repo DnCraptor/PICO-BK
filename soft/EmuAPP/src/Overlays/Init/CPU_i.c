@@ -151,7 +151,7 @@ void AT_OVL CPU_Init (void) {
 #if SMK512
     if (smk_state.active) {
         if (shiftPressed) smk_reset(); // init_rom() не вызывался
-        Device_Data.CPU_State.r [7] = smk_start_address(Device_Data.SysRegs.RdReg177716);
+        smk_start_cpu();
     }
 #endif
 }

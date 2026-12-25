@@ -14,6 +14,9 @@ static inline bool is_smk_ide_adr(uint32_t adr) {
     return adr >= SMK_IDE_ADR && adr <= SMK_IDE_ADR_LAST;
 }
 
+// Номер жёсткого диска в менеджере, следом за FDD0..FDD3
+#define HDD_DRIVE_NUM 4
+
 bool     smk_ide_mount(const char* path); // false - файл не открылся или мал
 void     smk_ide_reset(void);             // подключает \BK\hdd0.hdi (.img), если образа ещё нет
 // Нечётные 0177741 и 0177743 - отдельные регистры 3F7 и 3F6 и при словном обращении

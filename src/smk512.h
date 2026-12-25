@@ -54,7 +54,8 @@ void     smk_disable(void);
 void     smk_apply_map(void);       // пересобрать MemPages[8..15]
 void     smk_write_ctl(uint16_t w); // запись в 0177130
 void     smk_prepare_for_bin(void); // обычная карта памяти для .BIN из менеджера
-uint16_t smk_start_address(uint16_t reg177716);
+void     smk_set_boot_floppy(bool on); // true - при сбросе грузиться с A:, false - сначала с жёсткого диска
+void     smk_start_cpu(void);       // начальные PC и R5
 
 // ДОЗУ для снимков состояния
 uint8_t* smk_ram(void);

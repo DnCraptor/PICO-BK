@@ -7,6 +7,7 @@
 #include <hardware/gpio.h>
 #include "ff.h"
 #include "emulator.h"
+#include "manager.h"
 #include "smk_ide.h"
 
 #define SECTOR_SIZE  512u
@@ -88,6 +89,7 @@ bool smk_ide_mount(const char* path) {
     if (ide.mounted) {
         f_close(&hdd_file);
         ide.mounted = false;
+        notify_image_insert_action(HDD_DRIVE_NUM, "");
     }
     if (!SD_CARD_AVAILABLE) return false;
     if (f_open(&hdd_file, path, FA_READ | FA_WRITE) != FR_OK &&
@@ -117,6 +119,7 @@ bool smk_ide_mount(const char* path) {
         set_geometry(cyls < 1 ? 1 : cyls > 16383 ? 16383 : cyls, 16, 63);
     }
     ide.mounted = true;
+    notify_image_insert_action(HDD_DRIVE_NUM, (char*)path);
     smk_ide_reset();
     return true;
 }

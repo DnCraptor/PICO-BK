@@ -170,8 +170,23 @@ void smk_prepare_for_bin(void) {
 }
 
 // При сбросе ПЗУ видно и на месте регистров, чтение 0177716 даёт его слово OR регистр
-uint16_t smk_start_address(uint16_t reg177716) {
-    return (reg177716 | smk512[07716] | (smk512[07717] << 8)) & 0177400;
+static uint16_t smk_start_address(void) {
+    return (Device_Data.SysRegs.RdReg177716 | smk512[07716] | (smk512[07717] << 8)) & 0177400;
+}
+
+// Сюда ПЗУ v2.05 приходит со стартового адреса 0166400, обнулив R5. В R5 код клавиши,
+// нажатой при включении: 0 - автозагрузка (винчестер, затем A: и B:), 'A' - только с A:
+#define SMK_ROM_BOOT_ADR 0166360
+
+static bool boot_floppy = false;
+
+void smk_set_boot_floppy(bool on) {
+    boot_floppy = on;
+}
+
+void smk_start_cpu(void) {
+    Device_Data.CPU_State.r [5] = boot_floppy ? 'A' : 0;
+    Device_Data.CPU_State.r [7] = boot_floppy ? SMK_ROM_BOOT_ADR : smk_start_address();
 }
 
 #endif
