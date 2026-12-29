@@ -42,7 +42,7 @@ if((MURM2 AND (PICO_PC OR ZERO OR ZERO2)) OR
     message(FATAL_ERROR "Select at most one board wiring: MURM2, PICO_PC, ZERO, ZERO2")
 endif()
 
-set(BUILD_VERSION "1.6.2")
+set(BUILD_VERSION "1.6.3")
 
 # Target, sound and display are selected through CMake cache (-D options).
 # Without overrides, the legacy default remains MURM2 + I2S + VGA/HDMI.
@@ -434,9 +434,9 @@ if (TV_OUT)
     SET(BUILD_NAME "${BUILD_NAME}-TV-319.2MHz-${AY_TYPE}-${BUILD_VERSION}")
 elseif (VGA_ONLY)
     if (PICO_PLATFORM STREQUAL "rp2040")
-        SET(BUILD_NAME "${BUILD_NAME}-VGA-378Hz-${AY_TYPE}-${BUILD_VERSION}")
-    else ()
         SET(BUILD_NAME "${BUILD_NAME}-VGA-378MHz-${AY_TYPE}-${BUILD_VERSION}")
+    else ()
+        SET(BUILD_NAME "${BUILD_NAME}-VGA-390MHz-${AY_TYPE}-${BUILD_VERSION}")
     endif ()
 else ()
     if (PICO_PLATFORM STREQUAL "rp2040")

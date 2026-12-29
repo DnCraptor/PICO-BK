@@ -59,7 +59,7 @@ def expected_filename(target, audio, video, version):
     if video == "TV-SOFT":
         display = "TV-319.2MHz"
     elif video == "VGA":
-        display = "VGA-390MHz"
+        display = "VGA-%sMHz" % ("378" if platform == "rp2040" else "390")
     else:
         display = "VGA-HDMI-%sMHz" % ("390" if platform == "rp2040" else "400")
     return "%s%s-bk-%s-%s-%s.uf2" % (prefix, pver, display, audio, version)
