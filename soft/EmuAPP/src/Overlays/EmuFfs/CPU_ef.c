@@ -13,6 +13,7 @@
 #include "debug.h"
 #include "hardware/pwm.h"
 
+// Значения Covox 8-битные, 0..255: 16-битные регистры AZБК приводятся к ним при записи
 volatile uint16_t true_covox = 0;
 volatile uint16_t az_covox_L = 0;
 volatile uint16_t az_covox_R = 0;
@@ -170,7 +171,10 @@ static TCPU_Arg AT_OVL smk_read_io (TCPU_Arg Adr) {
 TCPU_Arg AT_OVL CPU_ReadMemW (TCPU_Arg Adr) {
     ///DEBUG_PRINT(("CPU_ReadMemW Adr: %oo (%Xh) Page: (#%d)", Adr, Adr, Adr >> 12));
 #if SMK512
-    if (Adr >= SMK_IO_ADR && smk_state.active) return smk_read_io(Adr);
+    if (smk_state.active) {
+        smk_count_access(Adr);
+        if (Adr >= SMK_IO_ADR) return smk_read_io(Adr);
+    }
 #endif
     if (Adr >= 0177130 && is_fdd_suppored()) {
         switch (Adr >> 1) {
@@ -203,9 +207,12 @@ TCPU_Arg AT_OVL CPU_ReadMemB (TCPU_Arg Adr) {
     uint16_t *pReg;
    /// DEBUG_PRINT(("CPU_ReadMemB Adr: %oo (%Xh) Page: (#%d)", Adr, Adr, Adr >> 12));
 #if SMK512
-    if (Adr >= SMK_IO_ADR && smk_state.active) {
-        TCPU_Arg w = smk_read_io(Adr & ~1u);
-        return CPU_IS_ARG_FAULT (w) ? w : (w >> ((Adr & 1) * 8)) & 0xFF;
+    if (smk_state.active) {
+        smk_count_access(Adr);
+        if (Adr >= SMK_IO_ADR) {
+            TCPU_Arg w = smk_read_io(Adr & ~1u);
+            return CPU_IS_ARG_FAULT (w) ? w : (w >> ((Adr & 1) * 8)) & 0xFF;
+        }
     }
 #endif
     if (Adr >= 0177130 && is_fdd_suppored()) {
@@ -359,6 +366,7 @@ TCPU_Arg AT_OVL CPU_WriteW (TCPU_Arg Adr, uint_fast16_t Word) {
 #if SMK512
     if (smk_state.active) {
         const uintptr_t addr = Device_Data.MemPages [Adr >> 12] + (Adr & 0x0FFE);
+        smk_count_access(Adr);
         if (Adr < SMK_IO_ADR) {
             if (!smk_page_writable(Adr >> 12)) return CPU_ARG_WRITE_ERR;
             AnyMem_w_u16 ((uint16_t *)addr, Word);
@@ -484,18 +492,17 @@ TCPU_Arg AT_OVL CPU_WriteW (TCPU_Arg Adr, uint_fast16_t Word) {
 03 - =0 YM2149 =1 AY8910 тип эмуляции PSG
 */
         case (0177200 >> 1):
-            az_covox_L = (uint16_t) Word;
+            az_covox_L = (Word >> 8) & 0xFF;
             break;
         case (0177202 >> 1):
-            az_covox_R = (uint16_t) Word;
+            az_covox_R = (Word >> 8) & 0xFF;
             break;
         case (0177204 >> 1):
-            az_covox_R = (uint16_t) Word;
-            az_covox_L = (uint16_t) Word;
+            az_covox_R = az_covox_L = (Word >> 8) & 0xFF;
             break;
         case (0177206 >> 1):
-            az_covox_R = (uint16_t) Word & 0xFF00;
-            az_covox_L = (uint16_t) Word << 8;
+            az_covox_R = (Word >> 8) & 0xFF;
+            az_covox_L = Word & 0xFF;
             break;
         case (0177212 >> 1):// mode
             break;
@@ -511,7 +518,7 @@ TCPU_Arg AT_OVL CPU_WriteW (TCPU_Arg Adr, uint_fast16_t Word) {
                 if (Device_Data.SysRegs.WrReg177716 & 0100) Reg += 0x80;
 #ifdef COVOX
                 if (g_conf.is_covox_on) { // TODO: stereo ?
-                    true_covox = (uint16_t) Word;
+                    true_covox = Word & 0xFF; // в старшем байте у стереопрограмм правый канал
                     if (!is_dendy_joystick && !is_kbd_joystick) {
                         Device_Data.SysRegs.RdReg177714 = (uint16_t) Word; // loopback
                     }
@@ -555,6 +562,7 @@ TCPU_Arg AT_OVL CPU_WriteB (TCPU_Arg Adr, uint_fast8_t Byte) {
 #if SMK512
     if (smk_state.active) {
         const uintptr_t addr = Device_Data.MemPages [Adr >> 12] + (Adr & 0x0FFF);
+        smk_count_access(Adr);
         if (Adr < SMK_IO_ADR) {
             if (!smk_page_writable(Adr >> 12)) return CPU_ARG_WRITE_ERR;
             AnyMem_w_u8 ((uint8_t *)addr, Byte);
@@ -650,18 +658,14 @@ TCPU_Arg AT_OVL CPU_WriteB (TCPU_Arg Adr, uint_fast8_t Byte) {
         case (0177212 >> 1):// mode
             break;
         case (0177200 >> 1):
-            az_covox_L = (uint16_t) Word;
+            az_covox_L = Byte & 0xFF;
             break;
         case (0177202 >> 1):
-            az_covox_R = (uint16_t) Word;
+            az_covox_R = Byte & 0xFF;
             break;
         case (0177204 >> 1):
-            az_covox_R = (uint16_t) Word;
-            az_covox_L = (uint16_t) Word;
-            break;
         case (0177206 >> 1):
-            az_covox_R = (uint16_t) Word;
-            az_covox_L = (uint16_t) Word;
+            az_covox_R = az_covox_L = Byte & 0xFF;
             break;
         case (0177714 >> 1):
             Device_Data.SysRegs.WrReg177714 = (uint16_t) Word;
@@ -670,7 +674,7 @@ TCPU_Arg AT_OVL CPU_WriteB (TCPU_Arg Adr, uint_fast8_t Byte) {
                 if (Device_Data.SysRegs.WrReg177716 & 0100) Reg += 0x80;
 #ifdef COVOX
                 if (g_conf.is_covox_on) {
-                    true_covox = (uint16_t) Word;
+                    if (!(Adr & 1)) true_covox = Byte & 0xFF;
                     if (!is_dendy_joystick && !is_kbd_joystick) {
                         Device_Data.SysRegs.RdReg177714 = (uint16_t) Word; // loopback (byte?)
                     }

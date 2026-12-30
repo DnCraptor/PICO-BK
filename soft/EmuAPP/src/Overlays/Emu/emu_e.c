@@ -17,6 +17,7 @@
 #include "vga.h"
 #include "manager.h"
 #include "debug.h"
+#include "covox_queue.h"
 
 #define AT_OVL __attribute__((section(".ovl3_e.text")))
 
@@ -69,6 +70,35 @@ inline static void pace_wait(uint32_t* start, uint32_t budget, uint32_t max_lag)
     *start = now;
 }
 
+#if SMK512
+covox_sample_t    covox_queue[COVOX_QUEUE_SIZE];
+volatile uint16_t covox_queue_wr = 0, covox_queue_rd = 0;
+volatile bool     covox_queue_on = false;
+
+// Положить в очередь значения Covox за прошедшие такты БК. false - очередь сейчас не нужна
+inline static bool covox_queue_run(uint32_t ticks) {
+    static uint32_t passed;
+    if (!smk_state.active || !g_conf.is_covox_on) {
+        covox_queue_on = false;
+        return false;
+    }
+    if (!covox_queue_on) {
+        covox_queue_wr = covox_queue_rd = 0;
+        passed = 0;
+        covox_queue_on = true;
+    }
+    const uint32_t period = g_conf.cpu_freq / 1000000 * SOUND_TIMER_US;
+    for (passed += ticks; passed >= period; passed -= period) {
+        // эмуляция чуть быстрее таймера звука: лишний отсчёт пропускается
+        if ((uint16_t)(covox_queue_wr - covox_queue_rd) >= COVOX_QUEUE_SIZE) continue;
+        covox_queue[covox_queue_wr % COVOX_QUEUE_SIZE] = covox_current();
+        __asm volatile ("" ::: "memory"); // сначала отсчёт, потом указатель
+        covox_queue_wr = covox_queue_wr + 1;
+    }
+    return true;
+}
+#endif
+
 void AT_OVL emu_start () {
     cleanup_emu_state();
     KBD_PRINT(("Initial state: CodeAndFlags: %Xh Key: %Xh LastKey: %Xh CPU_State.Flags: %Xh",
@@ -109,11 +139,20 @@ void AT_OVL emu_start () {
             }
             g_conf.T    = Device_Data.CPU_State.Time;
             startTicks  = systick_hw->cvr;
+#if SMK512
+            covox_queue_on = false;
+#endif
         }
         else {
             CPU_RunInstruction ();
             uint32_t dT = Device_Data.CPU_State.Time - g_conf.T; // BM1 emulated ticks passed
-            if (dT < 0x10000) pace_wait(&startTicks, dT * armFreqDivEmu, 4096 * armFreqDivEmu); // до ~1 мс отставания
+            if (dT < 0x10000) {
+                uint32_t max_lag = 4096; // до ~1 мс отставания
+#if SMK512
+                if (covox_queue_run(dT)) max_lag = COVOX_QUEUE_LAG;
+#endif
+                pace_wait(&startTicks, dT * armFreqDivEmu, max_lag * armFreqDivEmu);
+            }
             else startTicks = systick_hw->cvr; // время эмуляции сброшено
             g_conf.T    = Device_Data.CPU_State.Time;
         }

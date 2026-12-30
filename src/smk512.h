@@ -43,6 +43,21 @@ typedef struct smk_state {
 
 extern smk_state_t smk_state;
 
+// Таблицы тактов рассчитаны на медленное динамическое ОЗУ БК. Обращение к памяти СМК и к регистрам
+// короче, разница копится за команду и вычитается в её конце. Значения для ОЗУ и регистров подобраны
+// по демо GoodApple: его цикл воспроизведения рассчитан по тактам и с ними даёт 22,7 кГц, как и требует
+// темп музыки. Для ПЗУ это оценка: демо из него не исполняется.
+#define SMK_FAST_RAM 7
+#define SMK_FAST_ROM 4
+#define SMK_FAST_REG 9
+
+extern uint8_t  smk_page_fast[16]; // выигрыш на одно обращение к сегменту, тактов
+extern uint32_t smk_fast_ticks;    // накоплено за текущую команду
+
+static inline void smk_count_access(uint32_t adr) {
+    smk_fast_ticks += adr >= SMK_IO_ADR ? SMK_FAST_REG : smk_page_fast[adr >> 12];
+}
+
 static inline bool smk_page_writable(unsigned page) {
     return smk_state.wr_mask & (1u << page);
 }

@@ -33,6 +33,7 @@ extern "C" {
 #include "fdd.h"
 #include "ram_config.h"
 #include "smk512.h"
+#include "covox_queue.h"
 #include "butter_psram.h"
 }
 
@@ -119,6 +120,13 @@ extern "C" {
 
 #ifdef SOUND_SYSTEM
 static repeating_timer_t timer;
+
+// Уровень звука -> отсчёт HDMI и I2S. Громче 16 бит не бывает: переполнение слышно как хрип.
+static __force_inline int16_t to_sample(int32_t level) {
+    level *= 6;
+    return (int16_t)(level > INT16_MAX ? INT16_MAX : level);
+}
+
 static bool __not_in_flash_func(AY_timer_callback)(repeating_timer_t *rt) {
     static uint16_t outL = 0;  
     static uint16_t outR = 0;
@@ -179,9 +187,10 @@ static bool __not_in_flash_func(AY_timer_callback)(repeating_timer_t *rt) {
     #endif
 #endif
 #ifdef COVOX
-    if (!outL && !outR && g_conf.is_covox_on && (true_covox || az_covox_L || az_covox_R)) {
-        outL = (az_covox_L + (uint16_t)true_covox);
-        outR = (az_covox_R + (uint16_t)true_covox);
+    const covox_sample_t covox = covox_next();
+    if (!outL && !outR && g_conf.is_covox_on) {
+        outL = covox.l;
+        outR = covox.r;
     }
 #endif
     if (outR || outL) {
@@ -205,8 +214,8 @@ static bool __not_in_flash_func(AY_timer_callback)(repeating_timer_t *rt) {
         if (g_conf.dvi_mode == 2) {
 #if defined(I2S)
             uint16_t beep_add = beeper_on ? (uint16_t)(1u << (g_conf.snd_volume + 7)) : 0u;
-            int16_t sampleL = (int16_t)((int32_t)(outL + beep_add) * 6);
-            int16_t sampleR = (int16_t)((int32_t)(outR + beep_add) * 6);
+            int16_t sampleL = to_sample(outL + beep_add);
+            int16_t sampleR = to_sample(outR + beep_add);
             audio_i2s_submit(sampleL, sampleR);
 #endif
         }
@@ -218,8 +227,8 @@ static bool __not_in_flash_func(AY_timer_callback)(repeating_timer_t *rt) {
         // then the same volume shift applies via outL/outR already being scaled.
         // Use (1 << (snd_volume + 7)) as beep_add — tracks volume identically to PWM.
         uint16_t beep_add = beeper_on ? (uint16_t)(1u << (g_conf.snd_volume + 7)) : 0u;
-        int16_t sampleL = (int16_t)((int32_t)(outL + beep_add) * 6);
-        int16_t sampleR = (int16_t)((int32_t)(outR + beep_add) * 6);
+        int16_t sampleL = to_sample(outL + beep_add);
+        int16_t sampleR = to_sample(outR + beep_add);
         // HDMI/DVI carries audio regardless of the physical output backend
         push_audio_sample(sampleL, sampleR);
 #if defined(I2S)
@@ -232,8 +241,8 @@ static bool __not_in_flash_func(AY_timer_callback)(repeating_timer_t *rt) {
     else {
         // VGA mode: no HDMI audio ring, but I2S DAC still needs samples
         uint16_t beep_add = beeper_on ? (uint16_t)(1u << (g_conf.snd_volume + 7)) : 0u;
-        int16_t sampleL = (int16_t)((int32_t)(outL + beep_add) * 6);
-        int16_t sampleR = (int16_t)((int32_t)(outR + beep_add) * 6);
+        int16_t sampleL = to_sample(outL + beep_add);
+        int16_t sampleR = to_sample(outR + beep_add);
         audio_i2s_submit(sampleL, sampleR);
     }
 #endif
@@ -593,9 +602,8 @@ int main() {
        recalculate the PIO clock divider at the actual frequency. */
     i2s_recalc_clkdiv();
 #endif
-	int hz = 44100;	//44000 //44100 //96000 //22050
 	// negative timeout means exact delay (rather than delay between callbacks)
-	if (!add_repeating_timer_us(-1000000 / hz, AY_timer_callback, NULL, &timer)) {
+	if (!add_repeating_timer_us(-SOUND_TIMER_US, AY_timer_callback, NULL, &timer)) {
 		logMsg("Failed to add timer");
 		return 1;
 	}
