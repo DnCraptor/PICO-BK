@@ -123,10 +123,11 @@ static bool __not_in_flash_func(AY_timer_callback)(repeating_timer_t *rt) {
     static uint16_t outL = 0;  
     static uint16_t outR = 0;
 #ifdef HWAY
+    if (!ts_595_busy) AY_mute(manager_started || !g_conf.is_AY_on);
 #ifdef COVOX
     static uint8_t latch_val = 0;
     uint8_t val = (outL + outR) >> 6;
-    if (g_conf.is_covox_on && latch_val != val) {
+    if (g_conf.is_covox_on && latch_val != val && !ts_595_busy) {
         latch_val = val;
         // выбор второго чипа
 		HIGH(CS_AY1);
@@ -578,6 +579,11 @@ int main() {
         gpio_put(PICO_DEFAULT_LED_PIN, false);
     }
 
+#ifdef HWAY
+    /* audio_init() ran before the overclock: set the AY clock back to 1.75 MHz
+       before reset() starts writing to the chips. */
+    Recalc_PWM_175();
+#endif
     reset(255);
     graphics_set_mode(g_conf.color_mode != BK_COLOR_BW ? BK_256x256x2 : BK_512x256x1);
 

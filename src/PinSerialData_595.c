@@ -5,7 +5,11 @@
 #include "pico/platform.h"
 #include "PinSerialData_595.h"
 
+// 74HC595 at 3.3 V: keep the shift clock below this
+#define MAX_595_HZ 30000000
+
 static bool ts_595_enabled = false;
+static uint32_t wait_nops = 0;
 
 static void PWM_init_pin(uint pinN){
     gpio_set_function(pinN, GPIO_FUNC_PWM);
@@ -69,49 +73,43 @@ void Deinit_PWM_175() {
 	}
 }
 
+void Recalc_PWM_175(void) {
+	if (!ts_595_enabled) return;
+	const uint32_t hz = clock_get_hz(clk_sys);
+	wait_nops = hz / (MAX_595_HZ * 5);
+	if (gpio_get_function(CLK_AY_PIN1) == GPIO_FUNC_PWM)
+		pwm_set_clkdiv(pwm_gpio_to_slice_num(CLK_AY_PIN1), hz / (4.0f * 1750000));
+	if (gpio_get_function(CLK_AY_PIN2) == GPIO_FUNC_PWM)
+		pwm_set_clkdiv(pwm_gpio_to_slice_num(CLK_AY_PIN2), hz / (4.0f * 1750000));
+}
+
+static __force_inline void wait_to_adjust(uint32_t n) {
+	for (uint32_t i = 0; i < n; ++i) __asm volatile("nop");
+}
+
+// DATA changes together with the falling edge of CLK, so it has the whole
+// low phase to settle and the whole high phase to hold.
 void __not_in_flash_func(send_to_595)(uint16_t data) {
-	for(int i=0;i<16;i++){ 
-		//busy_wait_us(1);
-		gpio_put(CLK_595_PIN,0);
-		gpio_put(CLK_595_PIN,0);
-		gpio_put(CLK_595_PIN,0);
-		gpio_put(DATA_595_PIN,(0x8000&data));
+	const uint32_t n = wait_nops;
+	for (int i = 0; i < 16; ++i) {
+		gpio_put(CLK_595_PIN, 0);
+		gpio_put(DATA_595_PIN, (0x8000 & data));
 		data <<= 1;
-		//busy_wait_us(1);
-		gpio_put(CLK_595_PIN,1);
-		gpio_put(CLK_595_PIN,1);
-		gpio_put(CLK_595_PIN,1);
+		wait_to_adjust(n);
+		gpio_put(CLK_595_PIN, 1);
+		wait_to_adjust(n);
 	}
-	gpio_put(LATCH_595_PIN,1);
-    gpio_put(LATCH_595_PIN,1);
-    gpio_put(LATCH_595_PIN,1);
-	busy_wait_us(1);
-    gpio_put(CLK_595_PIN,0);
-	gpio_put(CLK_595_PIN,0);
-    gpio_put(LATCH_595_PIN,0);
-	gpio_put(LATCH_595_PIN,0);
-
-
-	/*for(int i=0;i<16;i++){ 
-		//d_sleep_us(1);
-        gpio_put(CLK_595_PIN,0); 
-        gpio_put(CLK_595_PIN,0); 
-		gpio_put(DATA_595_PIN,(0x8000&data));
-        data <<= 1;
-		//d_sleep_us(1);
-        gpio_put(CLK_595_PIN,1);
-        gpio_put(CLK_595_PIN,1);
-	}
-    gpio_put(LATCH_595_PIN,1);
-    gpio_put(LATCH_595_PIN,1);
-	//d_sleep_us(1);
-    gpio_put(CLK_595_PIN,0);  
-    gpio_put(LATCH_595_PIN,0);
-	*/
+	gpio_put(CLK_595_PIN, 0);
+	gpio_put(LATCH_595_PIN, 1);
+	wait_to_adjust(n);
+	gpio_put(LATCH_595_PIN, 0);
 }
 
 uint16_t control_bits = 0;
+volatile bool ts_595_busy = false;
 
 void __not_in_flash_func(AY_to595Beep)(bool Beep){ 
+	ts_595_begin();
 	if (Beep) {send_to_595( HIGH(Beeper)) ;} else {send_to_595( LOW(Beeper));};
+	ts_595_end();
 };

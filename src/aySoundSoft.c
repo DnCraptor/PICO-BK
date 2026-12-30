@@ -46,12 +46,44 @@ void __not_in_flash_func(saa1099_write)(uint8_t addr, uint8_t byte) {
     busy_wait_us(5);
     send_to_595(byte | HIGH(CS_SAA1099)); // 
 }
+
+static uint8_t ay_volume[3] = { 0 };   // R8-R10, как их записала программа
+static bool ay_muted = false;
+
+// Выбор первого чипа. Нужен перед каждой записью: таймер звука выбирает второй.
+static __force_inline void ay595_select(void) {
+    HIGH(CS_AY0); LOW(CS_AY1);
+}
+
+static __force_inline void ay595_address(uint8_t reg) {
+    send_to_595(HIGH(BDIR | BC1) | reg);
+    send_to_595(LOW (BDIR | BC1) | reg);
+}
+
+static __force_inline void ay595_data(uint8_t val) {
+    send_to_595(LOW (BDIR) | val);
+    send_to_595(HIGH(BDIR) | val);
+    send_to_595(LOW (BDIR) | val);
+}
+
+// Вызывается из таймера звука, когда шина 595 свободна.
+void __not_in_flash_func(AY_mute)(bool mute) {
+    if (mute == ay_muted) return;
+    ay_muted = mute;
+    ay595_select();
+    for (int i = 0; i < 3; ++i) {
+        ay595_address(8 + i);
+        ay595_data(mute ? 0 : ay_volume[i]);
+    }
+    ay595_address(N_sel_reg); // программа могла уже выбрать регистр
+}
 #endif
 
 void AY_reset()
 {
     DBGM_PRINT(("AY_reset"));
     #ifdef HWAY
+		ts_595_begin();
 		send_to_595(LOW(AY_Enable));
 		//  busy_wait_us(500);
 		for (int i = 0; i < 0x20; i++){
@@ -59,6 +91,9 @@ void AY_reset()
 			saa1099_write(0, 0x00);
 		}
 		send_to_595(HIGH(AY_Enable | CS_SAA1099 | CS_AY0 | Beeper |CS_AY1 | BDIR | BC1 | (SAVE)));																						   
+		N_sel_reg = 0;
+		ay_volume[0] = ay_volume[1] = ay_volume[2] = 0;
+		ts_595_end();
     #endif
     ay_R1_R0=0;
     ay_R3_R2=0;
@@ -122,9 +157,14 @@ uint8_t FAST_FUNC(AY_get_reg)()
 void FAST_FUNC(AY_set_reg)(uint8_t val) {
     DBGM_PRINT(("AY_set_reg(%02Xh)", val));
     #ifdef HWAY
-        send_to_595(LOW (BDIR) | val);
-		send_to_595(HIGH(BDIR) | val);
-		send_to_595(LOW (BDIR) | val);
+        ts_595_begin();
+        const bool is_volume = N_sel_reg >= 8 && N_sel_reg <= 10;
+        if (is_volume) ay_volume[N_sel_reg - 8] = val;
+        if (!is_volume || !ay_muted) {
+            ay595_select();
+            ay595_data(val);
+        }
+        ts_595_end();
     #else
         switch (N_sel_reg)
         {
@@ -462,10 +502,11 @@ void AY_write_address(uint16_t word) {
     uint8_t addr = (~word) & 0xff;
     if (addr >= 0xFD && addr <= 0xFE) return;
     #ifdef HWAY
-   		HIGH(CS_AY0); LOW(CS_AY1);	// выбор первого чипа
-        uint8_t N_reg = addr & 0x0F;
-    	send_to_595(HIGH (BDIR | BC1) | N_reg); 
-		send_to_595( LOW (BDIR | BC1) | N_reg);
+        ts_595_begin();
+        N_sel_reg = addr & 0x0F;
+        ay595_select();
+        ay595_address(N_sel_reg);
+        ts_595_end();
     #else
         AY_select_reg(addr & 0x0F);
     #endif

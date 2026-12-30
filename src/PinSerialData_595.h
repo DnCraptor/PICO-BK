@@ -19,11 +19,18 @@
 
 void Init_PWM_175(uint8_t tspin_mode);
 void Deinit_PWM_175();
+// Call after every clk_sys change: AY clock and 74HC595 timing depend on it.
+void Recalc_PWM_175(void);
 
 void send_to_595(uint16_t data);
 
 /// HW TurboSound support
 extern uint16_t control_bits;
+// The emulator and the sound timer share the 595 on the same core. The emulator
+// raises the flag for the whole transaction, the timer then waits for its next tick.
+extern volatile bool ts_595_busy;
+static inline void ts_595_begin(void) { ts_595_busy = true; __compiler_memory_barrier(); }
+static inline void ts_595_end(void) { __compiler_memory_barrier(); ts_595_busy = false; }
 #define CS_SAA1099	(1<<15)
 #define AY_Enable (1<<14)
 #define SAVE (1<<13)
