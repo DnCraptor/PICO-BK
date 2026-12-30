@@ -15,6 +15,11 @@ PICO-BK 1.6.5 fixes sound: hardware TurboSound (`HWAY`) and Covox, including pro
 - The sound is taken from the low byte of port 177714. Programs that write a whole word, such as the GoodApple demo, used to crackle. Stereo programs play the left channel in both speakers.
 - No more overflow in the AZBK stereo registers (177200 to 177206) and at high volume on HDMI and I2S.
 
+**Beeper and volume**
+
+- Volume below zero now makes the sound quieter. AY and Covox used to play at full volume at any negative setting.
+- The beeper is heard on HDMI, I2S, `HWAY` and Olimex PICO-PC when a program writes a byte, not a word, to port 177716.
+
 **SMK-512, RP2350 only, experimental**
 
 - The fast memory of the controller is taken into account. By calculation GoodApple now plays at the right tempo, it used to be almost twice as slow. Not tested on a board. In Turbo mode the tempo is still wrong.
@@ -86,6 +91,11 @@ PICO-BK 1.6.5 исправляет звук: «железный» TurboSound (`H
 
 - В звук идёт младший байт порта 177714. Программы, которые пишут в порт слово, например демо GoodApple, раньше хрипели. Стереопрограммы играют левый канал в обе колонки.
 - Нет переполнения у стереорегистров AZБК (177200–177206) и на большой громкости HDMI и I2S.
+
+**Бипер и громкость**
+
+- Громкость ниже нуля теперь делает звук тише. Раньше AY и Covox на любом отрицательном значении играли в полную силу.
+- Бипер слышен на HDMI, I2S, `HWAY` и Olimex PICO-PC, когда программа пишет в порт 177716 байт, а не слово.
 
 **СМК-512, только RP2350, экспериментальный**
 

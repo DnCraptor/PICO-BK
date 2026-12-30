@@ -194,14 +194,13 @@ static bool __not_in_flash_func(AY_timer_callback)(repeating_timer_t *rt) {
     }
 #endif
     if (outR || outL) {
-        register uint8_t mult = g_conf.snd_volume;
-        if (mult >= 0) {
-            if (mult > 5) mult = 5;
+        const int vol = g_conf.snd_volume; // -16..5, шаг - вдвое
+        if (vol >= 0) {
+            const int mult = vol > 5 ? 5 : vol;
             outL <<= mult;
             outR <<= mult;
         } else {
-            register int8_t div = -mult;
-            if (div > 16) div = 16;
+            const int div = vol < -16 ? 16 : -vol;
             outL >>= div;
             outR >>= div;
         }
