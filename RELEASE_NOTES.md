@@ -1,39 +1,41 @@
-PICO-BK 1.6.3 is the first release since 1.5.6. The main additions are the SMK-512 controller with a hard disk (RP2350 only) and accurate BK-0011M frame and palette timing. All files were checked after the build, but most of them have not been run on real hardware, so reports are welcome.
+PICO-BK 1.6.5 fixes sound: hardware TurboSound (`HWAY`) and Covox, including programs that play music from the SMK-512 hard disk. All files were checked after the build, but most of them have not been run on real hardware, so reports are welcome.
 
-## What's new since 1.5.6
+## What's new since 1.6.3
 
-**SMK-512 controller (AltPro), RP2350 only, experimental**
+**Hardware TurboSound (`HWAY`)**
 
-- New modes: 5 (BK-0010 + SMK-512) and 6 (BK-0011M + SMK-512). Select them with F11 in the file manager.
-- 512 KB of extra RAM in QSPI PSRAM. Without PSRAM only BK-0010 works, with 64 KB.
-- IDE hard disk: `\BK\hdd0.hdi` or `\BK\hdd0.img` is attached at start, other images can be mounted from the file manager as HDD0.
-- Mounting a floppy as FDD0 with reset boots from A:, the hard disk stays attached.
+- Murmulator 2.0 is supported: 74HC595 on GP9 (LATCH), GP10 (CLK), GP11 (DATA), AY clock on GP29. Not tested on a board.
+- The AY clock is 1.75 MHz again. It used to be 3.7 to 5.5 MHz, so the pitch was 2 to 3 times too high.
+- Data goes to the 74HC595 more slowly, within the limits of the chip at 3.3 V.
+- Covox and AY can be used at the same time.
+- The last note no longer hangs when the file manager is opened or AY is switched off.
 
-**BK-0011M**
+**Covox**
 
-- The 0100 frame interrupt follows the emulated CPU clock (48.8 Hz) and no longer depends on the monitor refresh rate.
-- Emulation runs at the exact nominal speed. It used to be slightly slower.
-- The palette is kept for every screen line on VGA, HDMI and TV. Programs that change it in the middle of a frame no longer flicker and switch colours on the right line.
+- The sound is taken from the low byte of port 177714. Programs that write a whole word, such as the GoodApple demo, used to crackle. Stereo programs play the left channel in both speakers.
+- No more overflow in the AZBK stereo registers (177200 to 177206) and at high volume on HDMI and I2S.
 
-**Fixes**
+**SMK-512, RP2350 only, experimental**
 
-- Keyboard: the key queue could be corrupted while the keyboard script was running.
-- Dendy (NES) gamepads: no false presses from an unplugged gamepad, correct polling speed after the clock change, the second port is enabled. START + SELECT opens the file manager after a 50 ms hold.
-- A BK program writing to ROM addresses no longer reaches the microcontroller flash.
-- Floppy controller: the parameter table address was taken from an uninitialised variable.
-- VGA-only firmware for RP2040 runs at 378 MHz instead of 390 MHz.
+- The fast memory of the controller is taken into account. By calculation GoodApple now plays at the right tempo, it used to be almost twice as slow. Not tested on a board. In Turbo mode the tempo is still wrong.
+- Reading the hard disk from the SD card no longer interrupts Covox on every sector.
 
-Full history: [CHANGELOG](https://github.com/DnCraptor/PICO-BK/blob/v.1.6.3/CHANGELOG.md). Manual: [README](https://github.com/DnCraptor/PICO-BK/blob/v.1.6.3/README.md) (in Russian).
+**Other**
+
+- File manager: a long path in the panel title is shortened, its last part stays visible. A path longer than 126 characters used to corrupt memory.
+- The firmware is smaller: by 48 KB for RP2040 and 92 KB for RP2350.
+
+Full history: [CHANGELOG](https://github.com/DnCraptor/PICO-BK/blob/v.1.6.5/CHANGELOG.md). Manual: [README](https://github.com/DnCraptor/PICO-BK/blob/v.1.6.5/README.md) (in Russian).
 
 ## Which file to take
 
-File name: `<board><chip>-bk-<video>-<clock>-<sound>-1.6.3.uf2`
+File name: `<board><chip>-bk-<video>-<clock>-<sound>-1.6.5.uf2`
 
 | Prefix | Board | Chip | Video | Sound |
 |---|---|---|---|---|
 | `m1p1` | Murmulator 1.x | RP2040 (Pico) | VGA-HDMI, VGA, TV | PWM, I2S, HWAY |
 | `m1p2` | Murmulator 1.x | RP2350 (Pico 2) | VGA-HDMI, VGA, TV | PWM, I2S, HWAY |
-| `m2p2` | Murmulator 2.0 | RP2350 (Pico 2) | VGA-HDMI, VGA, TV | PWM, I2S |
+| `m2p2` | Murmulator 2.0 | RP2350 (Pico 2) | VGA-HDMI, VGA, TV | PWM, I2S, HWAY |
 | `PCp1` | Olimex RP2040-PICO-PC | RP2040 | VGA-HDMI | PWM |
 | `PCp2` | Olimex RP2040-PICO-PC | RP2350 | VGA-HDMI | PWM |
 | `z0p1` | Waveshare RP2040-PiZero | RP2040 | HDMI | PWM, I2S |
@@ -53,15 +55,14 @@ Sound:
 - `I2S`: external TDA1387 DAC.
 - `HWAY`: hardware TurboSound, two AY-3-8910 or compatible chips.
 
-RP2350 firmware needs at least 4 MB of flash. Pico 2 has 4 MB.
+RP2350 firmware needs 4 MB of flash, the standard size for this chip.
 
 ## Not in this release
 
-- `HWAY` for Murmulator 2.0: the AY pins are fixed for Murmulator 1.x, so there would be no sound.
 - `I2S` for Olimex PICO-PC: it is not wired on this board.
 - `TV` for PiZero boards: they have no VGA resistor DAC for the composite signal.
 
-Details are in the [TODO](https://github.com/DnCraptor/PICO-BK/blob/v.1.6.3/README.md#todo) section of the README.
+Details are in the [TODO](https://github.com/DnCraptor/PICO-BK/blob/v.1.6.5/README.md#todo) section of the README.
 
 ## What to include in a report
 
@@ -69,42 +70,44 @@ Full file name, board, chip, DAC, display and how it is connected, PSRAM (yes or
 
 ---
 
-PICO-BK 1.6.3 — первый релиз после 1.5.6. Главное в нём — контроллер СМК-512 с жёстким диском (только RP2350) и точные кадр и палитра БК-0011М. Все файлы проверены после сборки, но большинство из них не запускали на железе, поэтому отзывы очень нужны.
+PICO-BK 1.6.5 исправляет звук: «железный» TurboSound (`HWAY`) и Covox, в том числе в программах, которые играют музыку с жёсткого диска СМК-512. Все файлы проверены после сборки, но большинство из них не запускали на железе, поэтому отзывы очень нужны.
 
-## Что нового после 1.5.6
+## Что нового после 1.6.3
 
-**Контроллер СМК-512 (АльтПро), только RP2350, экспериментальный**
+**«Железный» TurboSound (`HWAY`)**
 
-- Новые режимы: 5 (БК-0010 + СМК-512) и 6 (БК-0011М + СМК-512). Выбираются по F11 в файловом менеджере.
-- Дополнительное ОЗУ 512 КБ в QSPI PSRAM. Без PSRAM работает только БК-0010, и ОЗУ у неё 64 КБ.
-- Жёсткий диск IDE: при запуске подключается `\BK\hdd0.hdi` или `\BK\hdd0.img`, другие образы можно смонтировать из файлового менеджера как HDD0.
-- Монтирование дискеты как FDD0 со сбросом загружает систему с A:, жёсткий диск остаётся подключён.
+- Поддержан Мурмулятор 2.0: 74HC595 на GP9 (LATCH), GP10 (CLK), GP11 (DATA), такт AY с GP29. На плате не проверялось.
+- Такт AY снова 1,75 МГц. Раньше получалось 3,7–5,5 МГц, и тон был выше в 2–3 раза.
+- Данные в 74HC595 передаются медленнее, в пределах допустимого для этой микросхемы при 3,3 В.
+- Covox и AY можно включать одновременно.
+- При открытии файлового менеджера и при выключении AY последняя нота больше не висит.
 
-**БК-0011М**
+**Covox**
 
-- Прерывание кадра 0100 идёт по тактам эмулируемого процессора (48,8 Гц) и не зависит от частоты кадров монитора.
-- Эмуляция идёт точно с номинальной скоростью, раньше была чуть медленнее.
-- Палитра запоминается для каждой строки экрана на VGA, HDMI и TV. Программы, которые меняют её посреди кадра, больше не мерцают, и цвета переключаются на нужной строке.
+- В звук идёт младший байт порта 177714. Программы, которые пишут в порт слово, например демо GoodApple, раньше хрипели. Стереопрограммы играют левый канал в обе колонки.
+- Нет переполнения у стереорегистров AZБК (177200–177206) и на большой громкости HDMI и I2S.
 
-**Исправления**
+**СМК-512, только RP2350, экспериментальный**
 
-- Клавиатура: очередь нажатий могла портиться, пока работал клавиатурный скрипт.
-- Dendy-джойстики: неподключённый джойстик не даёт ложных нажатий, частота опроса верна после смены частоты процессора, включён второй порт. START + SELECT открывает файловый менеджер после удержания 50 мс.
-- Запись программы БК по адресам ПЗУ больше не попадает во Flash микроконтроллера.
-- КНГМД: адрес таблицы параметров брался из неинициализированной переменной.
-- Прошивки только для VGA на RP2040 работают на 378 МГц вместо 390.
+- Учитывается быстрая память контроллера. По расчёту GoodApple теперь играет в правильном темпе, раньше было почти вдвое медленнее. На плате не проверялось. В режиме Turbo темп по-прежнему неверный.
+- Чтение жёсткого диска с SD-карты больше не прерывает Covox на каждом секторе.
 
-Вся история: [CHANGELOG](https://github.com/DnCraptor/PICO-BK/blob/v.1.6.3/CHANGELOG.md). Описание: [README](https://github.com/DnCraptor/PICO-BK/blob/v.1.6.3/README.md).
+**Прочее**
+
+- Файловый менеджер: длинный путь в заголовке панели обрезается, видна его последняя часть. Раньше путь длиннее 126 символов портил память.
+- Прошивка стала меньше: на 48 КБ для RP2040 и на 92 КБ для RP2350.
+
+Вся история: [CHANGELOG](https://github.com/DnCraptor/PICO-BK/blob/v.1.6.5/CHANGELOG.md). Описание: [README](https://github.com/DnCraptor/PICO-BK/blob/v.1.6.5/README.md).
 
 ## Какой файл брать
 
-Имя файла: `<плата><чип>-bk-<видео>-<частота>-<звук>-1.6.3.uf2`
+Имя файла: `<плата><чип>-bk-<видео>-<частота>-<звук>-1.6.5.uf2`
 
 | Префикс | Плата | Чип | Видео | Звук |
 |---|---|---|---|---|
 | `m1p1` | Мурмулятор 1.x | RP2040 (Pico) | VGA-HDMI, VGA, TV | PWM, I2S, HWAY |
 | `m1p2` | Мурмулятор 1.x | RP2350 (Pico 2) | VGA-HDMI, VGA, TV | PWM, I2S, HWAY |
-| `m2p2` | Мурмулятор 2.0 | RP2350 (Pico 2) | VGA-HDMI, VGA, TV | PWM, I2S |
+| `m2p2` | Мурмулятор 2.0 | RP2350 (Pico 2) | VGA-HDMI, VGA, TV | PWM, I2S, HWAY |
 | `PCp1` | Olimex RP2040-PICO-PC | RP2040 | VGA-HDMI | PWM |
 | `PCp2` | Olimex RP2040-PICO-PC | RP2350 | VGA-HDMI | PWM |
 | `z0p1` | Waveshare RP2040-PiZero | RP2040 | HDMI | PWM, I2S |
@@ -124,15 +127,14 @@ HDMI на RP2040 работает нестабильно.
 - `I2S`: внешний ЦАП TDA1387.
 - `HWAY`: «железный» TurboSound, два AY-3-8910 или совместимых.
 
-Прошивкам для RP2350 нужна Flash от 4 МБ. У Pico 2 — 4 МБ.
+Прошивкам для RP2350 нужна Flash 4 МБ, это штатный размер.
 
 ## Чего нет в релизе
 
-- `HWAY` для Мурмулятора 2.0: выводы AY заданы под Мурмулятор 1.x, звука не будет.
 - `I2S` для Olimex PICO-PC: на этой плате он не разведён.
 - `TV` для плат PiZero: на них нет резисторной матрицы VGA, через которую выводится композитный сигнал.
 
-Подробнее — в разделе [TODO](https://github.com/DnCraptor/PICO-BK/blob/v.1.6.3/README.md#todo) в README.
+Подробнее — в разделе [TODO](https://github.com/DnCraptor/PICO-BK/blob/v.1.6.5/README.md#todo) в README.
 
 ## Что указать в отзыве
 

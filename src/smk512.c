@@ -27,6 +27,8 @@
 #define SMK_SYS   0160
 
 smk_state_t smk_state;
+uint8_t  smk_page_fast[16]; // не в smk_state: он целиком пишется в снимок
+uint32_t smk_fast_ticks;
 
 // Что подключено в сегмент; 0..7 - сегмент выбранной страницы ДОЗУ
 enum { RO = 010, BASE = 020, ROM = 021 };
@@ -109,6 +111,7 @@ void smk_apply_map(void) {
     uint16_t wr_mask = 0x00FF; // ниже 0100000 всегда ОЗУ БК
     for (unsigned i = 0; i < 8; ++i) {
         const unsigned page = 010 + i;
+        smk_page_fast[page] = map[i] == BASE ? 0 : map[i] == ROM ? SMK_FAST_ROM : SMK_FAST_RAM;
         switch (map[i]) {
             case BASE:
                 if (is_bk_ram(pages[page])) wr_mask |= 1u << page;

@@ -715,6 +715,18 @@ void set_bk0010mode(bk_mode_t mode) {
     }
 }
 
+// Команда в памяти СМК выполняется быстрее, чем в ОЗУ БК, на которое рассчитаны таблицы
+#if SMK512
+#define CPU_FAST_MEMORY() {                                                       \
+    if (smk_fast_ticks) {                                                         \
+        const uint32_t ticks = Device_Data.CPU_State.Time - StartTime;            \
+        if (smk_fast_ticks < ticks) Device_Data.CPU_State.Time -= smk_fast_ticks; \
+    }                                                                             \
+}
+#else
+#define CPU_FAST_MEMORY()
+#endif
+
 void AT_OVL CPU_RunInstruction (void) {
     if ((PC & 0177776) == m_nFDDCatchAddr && is_fdd_suppored()
 #if SMK512
@@ -732,6 +744,10 @@ void AT_OVL CPU_RunInstruction (void) {
     TCPU_Arg ArgD;
     TCPU_Arg Res;
     TCPU_Psw Psw = PSW;
+#if SMK512
+    const uint32_t StartTime = Device_Data.CPU_State.Time;
+    smk_fast_ticks = 0;
+#endif
 
     // Кадры считаем и при запрещённых прерываниях: от их начала зависит положение луча
     const uint32_t frame_passed = Device_Data.CPU_State.Time - CPU_frame_start;
@@ -1520,6 +1536,7 @@ void AT_OVL CPU_RunInstruction (void) {
 
   Exit:
 
+    CPU_FAST_MEMORY ();
     PSW = Psw;
     DEBUG_PRINT (("  PSW=%o\n", (int) Psw));
     return;
@@ -1530,6 +1547,7 @@ void AT_OVL CPU_RunInstruction (void) {
     PSW = Psw;
     INVALID_PRINT (("  PSW=%o\n", (int) Psw));
     CPU_CALC_TIMING (CPU_TIMING_INT);
+    CPU_FAST_MEMORY ();
     return;
 
   BusFault:
@@ -1538,5 +1556,6 @@ void AT_OVL CPU_RunInstruction (void) {
     PSW = Psw;
     DEBUG_PRINT (("  PSW=%o\n", (int) Psw));
     CPU_CALC_TIMING (CPU_TIMING_BUS_ERROR);
+    CPU_FAST_MEMORY ();
     return;
 }
