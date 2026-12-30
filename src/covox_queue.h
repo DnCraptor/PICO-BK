@@ -16,6 +16,7 @@
 #include "aySoundSoft.h"
 
 #define SOUND_TIMER_US (1000000 / 44100) // период таймера звука
+#define COVOX_IDLE     4410              // 0,1 с без изменений: Covox молчит
 
 typedef struct { uint16_t l, r; } covox_sample_t; // 0..255
 
@@ -55,4 +56,20 @@ static __force_inline covox_sample_t covox_next(void) {
 #endif
     last = covox_current();
     return last;
+}
+
+// Добавить Covox к звуку AY. Программа, закончив играть, оставляет в порту последнее значение.
+// Под музыку AY эта постоянная составляющая только отнимает запас громкости, поэтому плавно убирается.
+static __force_inline void covox_mix_in(covox_sample_t covox, uint16_t* outL, uint16_t* outR) {
+    static covox_sample_t prev;
+    static uint16_t idle, gain = 256;
+    if (covox.l != prev.l || covox.r != prev.r) {
+        prev = covox;
+        idle = 0;
+        gain = 256;
+    }
+    else if (idle < COVOX_IDLE) idle++;
+    else if (gain && (*outL || *outR)) gain--;
+    *outL += (covox.l * gain) >> 8;
+    *outR += (covox.r * gain) >> 8;
 }

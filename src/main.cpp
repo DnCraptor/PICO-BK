@@ -188,10 +188,7 @@ static bool __not_in_flash_func(AY_timer_callback)(repeating_timer_t *rt) {
 #endif
 #ifdef COVOX
     const covox_sample_t covox = covox_next();
-    if (!outL && !outR && g_conf.is_covox_on) {
-        outL = covox.l;
-        outR = covox.r;
-    }
+    if (g_conf.is_covox_on) covox_mix_in(covox, &outL, &outR);
 #endif
     if (outR || outL) {
         const int vol = g_conf.snd_volume; // -16..5, шаг - вдвое
