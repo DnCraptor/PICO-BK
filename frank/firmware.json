@@ -35,12 +35,14 @@
       ]
     }
   },
+  "screenshots": ["screens/1.png", "screens/2.png", "screens/3.png", "screens/4.png", "screens/5.png"],
   "entries": [
     {
       "id": "pico-bk",
       "title": "BK-0010 / BK-0011M",
       "description": "Soviet BK-0010 and BK-0011M computers: programs and disk images from the SD card, save states, Covox and AY sound.",
       "controls": "Home: files, there F11: BK model, F2: settings. Ctrl+F1-F8: save, Alt+F1-F8: load.",
+      "cover": "cover.png",
       "launcher": false
     }
   ],
