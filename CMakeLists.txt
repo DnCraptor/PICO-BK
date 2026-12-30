@@ -20,15 +20,12 @@ set(PICO_CXX_ENABLE_EXCEPTIONS 1)
 
 option(TV_OUT "Composite TV output (tv-software driver)" OFF)
 option(VGA_ONLY "VGA output without HDMI" OFF)
-set(AY_TYPE "PWM" CACHE STRING "AY-3-8910 output: PWM, I2S or HWAY")
+set(AY_TYPE "I2S" CACHE STRING "AY-3-8910 output: PWM, I2S or HWAY")
 set_property(CACHE AY_TYPE PROPERTY STRINGS PWM I2S HWAY)
-option(MURM2 "Murmulator 2.0" OFF)
+option(MURM2 "Murmulator 2.0" ON)
 option(PICO_PC "Olimex RP2040-PICO-PC (RP2040/RP2350)" OFF)
 option(ZERO2 "RP2350-PiZero" OFF)
 option(ZERO "RP2040-PiZero" OFF)
-# tmp
-set(MURM2 ON)
-set(AY_TYPE "I2S")
 set(USE_NESPAD ON)
 
 if(NOT AY_TYPE MATCHES "^(PWM|I2S|HWAY)$")
@@ -42,7 +39,7 @@ if((MURM2 AND (PICO_PC OR ZERO OR ZERO2)) OR
     message(FATAL_ERROR "Select at most one board wiring: MURM2, PICO_PC, ZERO, ZERO2")
 endif()
 
-set(BUILD_VERSION "1.6.3")
+set(BUILD_VERSION "1.6.4")
 
 # Target, sound and display are selected through CMake cache (-D options).
 # Without overrides, the legacy default remains MURM2 + I2S + VGA/HDMI.
@@ -263,6 +260,11 @@ if (MURM2)
         I2S_DATA_PIO=9 #
         I2S_BCK_PIO=10 #
         I2S_LCK_PIO=11
+
+        # HWAY: 74HC595 on the I2S pins, AY clock on GP29 (GP21 is NES_GPIO_LAT)
+        LATCH_595_PIN=9
+        CLK_595_PIN=10
+        DATA_595_PIN=11
 
         beginVGA_PIN=12
         DVI_DEFAULT_SERIAL_CONFIG=murmulator2_cfg

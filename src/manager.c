@@ -1267,14 +1267,20 @@ inline static void if_video_mode() {
     }
 }
 
+// The path may be longer than the line buffer: keep the end of it.
+static void set_panel_title(const char* path) {
+    const size_t len = strlen(path), max = sizeof(line) - sizeof("SD:");
+    snprintf(line, sizeof(line), "SD:%s", len > max ? path + (len - max) : path);
+}
+
 static void draw_window() {
     int pw = text_buffer_width >> 1;
     left_panel.width = pw;
     right_panel.left = pw;
     right_panel.width = pw;
-    sprintf(line, "SD:%s", left_panel.path);
+    set_panel_title(left_panel.path);
     draw_panel( 0, PANEL_TOP_Y, pw, PANEL_LAST_Y + 1, line, 0);
-    sprintf(line, "SD:%s", right_panel.path);
+    set_panel_title(right_panel.path);
     draw_panel(pw, PANEL_TOP_Y, pw, PANEL_LAST_Y + 1, line, 0);
 }
 
@@ -2239,7 +2245,7 @@ inline static void handle_up_pressed() {
 }
 
 static inline void redraw_current_panel() {
-    sprintf(line, "SD:%s", psp->path);
+    set_panel_title(psp->path);
     draw_panel(psp->left, PANEL_TOP_Y, psp->width, PANEL_LAST_Y + 1, line, 0);
     fill_panel(psp);
     draw_cmd_line(0, CMD_Y_POS, os_type);

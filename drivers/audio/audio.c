@@ -54,7 +54,11 @@ static int16_t g_i2s_samples[2] = { 0, 0 };
 
 void audio_init(void) {
 #ifdef HWAY
+#ifdef MURM2
+    Init_PWM_175(TSPIN_MODE_GP29); // GP21 is the NES gamepad latch
+#else
     Init_PWM_175(TSPIN_MODE_BOTH);
+#endif
 #elif defined(I2S)
     g_i2s_config = i2s_get_default_config();
     g_i2s_config.data_pin      = I2S_DATA_PIO;

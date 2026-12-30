@@ -3,9 +3,12 @@
 #include "hardware/pio.h"
 
 
+// Murmulator 1.x pins; other boards set their own in CMakeLists.txt
+#ifndef LATCH_595_PIN
 #define LATCH_595_PIN (26)
 #define CLK_595_PIN (27)
 #define DATA_595_PIN (28)
+#endif
 #define CLK_AY_PIN1 (21)
 #define CLK_AY_PIN2 (29)
 

@@ -15,6 +15,19 @@ const color_schema_t* get_color_schema() {
     return pcs;
 }
 
+// Title or footer in the panel border. If it does not fit, only its end is shown.
+static void draw_panel_caption(const char* txt, int left, int y, int width) {
+    char line[text_buffer_width + 2];
+    int sl = strlen(txt);
+    int max = width > 5 ? width - 5 : 0;
+    if (sl > max) {
+        txt += sl - max;
+        sl = max;
+    }
+    snprintf(line, sizeof(line), " %s ", txt);
+    draw_text(line, left + (width - sl) / 2, y, pcs->FOREGROUND_FIELD_COLOR, pcs->BACKGROUND_FIELD_COLOR);
+}
+
 void draw_panel(int left, int top, int width, int height, char* title, char* footer) {
     if (left < 0) left = 0;
     if (top < 0) top = 0;
@@ -30,14 +43,7 @@ void draw_panel(int left, int top, int width, int height, char* title, char* foo
     line[width]     = 0;
     draw_text(line, left, top, pcs->FOREGROUND_FIELD_COLOR, pcs->BACKGROUND_FIELD_COLOR); 
     if (title) {
-        int sl = strlen(title);
-        if (width - 4 < sl) {
-            title -= width + 4; // cat title
-            sl -= width + 4;
-        }
-        int title_left = left + (width - sl) / 2;
-        sprintf(line, " %s ", title);
-        draw_text(line, title_left, top, pcs->FOREGROUND_FIELD_COLOR, pcs->BACKGROUND_FIELD_COLOR);
+        draw_panel_caption(title, left, top, width);
     }
     // middle lines
     memset(line, ' ', width);
@@ -57,14 +63,7 @@ void draw_panel(int left, int top, int width, int height, char* title, char* foo
     draw_text(line, left, top + height - 1, pcs->FOREGROUND_FIELD_COLOR, pcs->BACKGROUND_FIELD_COLOR);
     draw_shadow(left, top, width, height, pcs->FOREGROUND_SELECTED_COLOR, pcs->FOREGROUND_SELECTED_COLOR);
     if (footer) {
-        int sl = strlen(footer);
-        if (width - 4 < sl) {
-            footer -= width + 4; // cat bottom
-            sl -= width + 4;
-        } 
-        int bottom_left = left + (width - sl) / 2;
-        sprintf(line, " %s ", footer);
-        draw_text(line, bottom_left, top + height - 1, pcs->FOREGROUND_FIELD_COLOR, pcs->BACKGROUND_FIELD_COLOR);
+        draw_panel_caption(footer, left, top + height - 1, width);
     }
 }
 

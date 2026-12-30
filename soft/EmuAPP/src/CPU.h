@@ -4,16 +4,16 @@
 #include <stdint.h>
 #include "ram_page.h"
 #include "config_em.h"
-#include "ROM10.h"
-#include "ROM11.h"
-#include "FDDROM.h"
-///#include "DISK_326.ROM.h"
-///#include "DISK_326v12.ROM.h"
-#include "BOS_N_DISK_327.h"
-#include "bk10_018_focal.rom.h"
-#include "Tests.h"
-#include "bk11m_330_mstd.h"
 #include "debug.h"
+
+// ROM images are defined once, in rom.c
+extern const unsigned char ROM10[];
+extern const unsigned char ROM11[];
+extern const unsigned char FDDROM[];
+extern const unsigned char BOS_N_DISK_327[];
+extern const unsigned char bk10_018_focal_rom[];
+extern const unsigned char TESTS_ROM[];
+extern const unsigned char bk11m_330_mstd[];
 
 #if BOOT_DEBUG || DSK_DEBUG || MNGR_DEBUG || KBD_DEBUG || INVALID_DEBUG
 #include "stdio.h"
@@ -118,7 +118,7 @@ static inline bool is_bk0011mode() {
 #define CPU_PAGE121_MEM_ADR &BOS_N_DISK_327[0x00000] /* bk11m_324_bos.rom */
 #define CPU_PAGE122_MEM_ADR &BOS_N_DISK_327[0x01000] /* bk11m_324_bos.rom */
 #define CPU_PAGE123_MEM_ADR &BOS_N_DISK_327[0x02000] /* КНГМД для БК-0011М */
-#define CPU_PAGE124_MEM_ADR &BOS_N_DISK_327[0x03000] /* КНГМД для БК-0011М */
+#define CPU_PAGE124_MEM_ADR &FDDROM[0x00000] /* в BOS_N_DISK_327 только 12К; дальше, как и раньше, читается FDDROM */
 
 // actually "virtual" pages, just to have some easy to use defines
 #define CPU_PAGE131_MEM_ADR &BOS_N_DISK_327[0x00000] /* bk11m_324_bos.rom */
