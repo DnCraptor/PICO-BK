@@ -1,0 +1,52 @@
+{
+  "$schema": "https://raw.githubusercontent.com/rh1tech/frank-firmware/main/schema/firmware.schema.json",
+  "schema": 1,
+  "slug": "pico-bk",
+  "name": "PICO-BK",
+  "category": "computer",
+  "authors": ["DnCraptor", "konst-st"],
+  "psram": "optional",
+  "audio": ["I2S", "PWM", "HDMI"],
+  "text": {
+    "en": {
+      "excerpt": "The Soviet home computers BK-0010, BK-0010-01 and BK-0011M, with floppy and hard disk images, save states and a file manager.",
+      "summary": "An emulator of the BK-0010(-01) and BK-0011M, Soviet home computers with a PDP-11 instruction set, based on BK8266. Put programs (.bin) and disk images (.img, .bkd) on the SD card and open them in the file manager (Home). Disk images with MK-DOS and games are built in: they are written to the card on the first start. PSRAM is used only by the SMK-512 controller.",
+      "highlights": [
+        "Models from the BK-0010 with Focal to the BK-0011M with a floppy drive, chosen in the file manager (F11).",
+        "On RP2350, the SMK-512 controller with an IDE hard disk (experimental); with the BK-0011M it needs PSRAM.",
+        "VGA, HDMI or a TV, depending on the board and the file; the BK-0011M palette can change in the middle of a frame.",
+        "Beeper, Covox and AY-3-8910; the HWAY files play through two real AY chips.",
+        "Four floppy drives, tape loading through the audio input, eight save slots.",
+        "PS/2 and USB keyboards, NES and USB gamepads, joysticks on the keyboard.",
+        "A two-panel file manager that also looks inside MK-DOS disk images."
+      ]
+    },
+    "ru": {
+      "excerpt": "Советские домашние компьютеры БК-0010, БК-0010-01 и БК-0011М: образы дискет и жёсткого диска, снимки состояния и файловый менеджер.",
+      "summary": "Эмулятор БК-0010(-01) и БК-0011М, советских домашних компьютеров с системой команд PDP-11, на основе BK8266. Программы (.bin) и образы дисков (.img, .bkd) кладутся на SD-карту и открываются в файловом менеджере (Home). Образы с МКДОС и играми встроены: при первом запуске они записываются на карту. PSRAM нужна только контроллеру СМК-512.",
+      "highlights": [
+        "Модели от БК-0010 с Фокалом до БК-0011М с дисководом, выбираются в файловом менеджере (F11).",
+        "На RP2350 — контроллер СМК-512 с жёстким диском IDE (экспериментальный); для БК-0011М ему нужна PSRAM.",
+        "VGA, HDMI или телевизор, смотря какая плата и какой файл; палитра БК-0011М может меняться посреди кадра.",
+        "Бипер, Covox и AY-3-8910; файлы HWAY играют на двух настоящих AY.",
+        "Четыре дисковода, загрузка с магнитофона через аудиовход, восемь снимков состояния.",
+        "Клавиатуры PS/2 и USB, джойстики Dendy, USB-геймпады, джойстики на клавиатуре.",
+        "Двухпанельный файловый менеджер показывает и содержимое образов МКДОС."
+      ]
+    }
+  },
+  "entries": [
+    {
+      "id": "pico-bk",
+      "title": "BK-0010 / BK-0011M",
+      "description": "Soviet BK-0010 and BK-0011M computers: programs and disk images from the SD card, save states, Covox and AY sound.",
+      "controls": "Home: files, there F11: BK model, F2: settings. Ctrl+F1-F8: save, Alt+F1-F8: load.",
+      "launcher": false
+    }
+  ],
+  "files": [
+    { "match": "*-TV-*-PWM-*", "variant": "PWM" },
+    { "match": "*-TV-*-I2S-*", "variant": "I2S audio" },
+    { "match": "*-HWAY-*", "variant": "TurboSound (HWAY)" }
+  ]
+}
