@@ -339,7 +339,7 @@ cmake --build build
 - [ ] **`I2S` на Olimex PICO-PC.** Данные и такты назначены на один вывод GP26, это пометка «не поддерживается» (`CMakeLists.txt:302`).
 - [ ] **`HWAY` на Olimex PICO-PC и PiZero.** Выводы те же, что у Мурмулятора 1.x (`src/PinSerialData_595.h:8`), сдвигового регистра на них нет.
 - [ ] **`TV` на PiZero.** Композитный сигнал выводится через резисторную матрицу VGA, а на этих выводах у PiZero разъём HDMI (`drivers/tv-software/tv-software.h:8`, `CMakeLists.txt:342`, `CMakeLists.txt:380`).
-- [ ] **`VGA` на PiZero.** Выход всегда переключается на HDMI (`src/main.cpp:560`), получается ещё одна сборка `VGA-HDMI`.
+- [ ] **`VGA` на PiZero.** Выход всегда переключается на HDMI (`src/main.cpp:559`), получается ещё одна сборка `VGA-HDMI`.
 
 Варианты, которые пока не выпускаются:
 

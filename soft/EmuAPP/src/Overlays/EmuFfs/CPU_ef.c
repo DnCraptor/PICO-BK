@@ -11,7 +11,6 @@
 #include "smk_ide.h"
 #include "aySoundSoft.h"
 #include "debug.h"
-#include "hardware/pwm.h"
 
 // Значения Covox 8-битные, 0..255: 16-битные регистры AZБК приводятся к ним при записи
 volatile uint16_t true_covox = 0;
@@ -695,14 +694,7 @@ TCPU_Arg AT_OVL CPU_WriteB (TCPU_Arg Adr, uint_fast8_t Byte) {
             else {
                 Device_Data.SysRegs.WrReg177716 = (uint16_t) Word; // ?? LO byte missed
                 // пищалка
-                if (!(Adr & 1)) { // LO byte only
-                    int vol = g_conf.snd_volume + 9;
-                    if (vol > 1) {
-                        pwm_set_gpio_level(BEEPER_PIN, Byte & 0100 ? (1 << vol) - 1 : 0);
-                    } else {
-                        pwm_set_gpio_level(BEEPER_PIN, 0);
-                    }
-                }
+                if (!(Adr & 1)) beep(Byte & 0100); // LO byte only
             }
             break;
         default:

@@ -517,6 +517,7 @@ void beep(bool v) {
     #ifdef HWAY
         AY_to595Beep(v);
     #elif !defined(I2S)
-        pwm_set_gpio_level(BEEPER_PIN, v ? (1 << (g_conf.snd_volume + 9)) - 1 : 0);
+        const int vol = g_conf.snd_volume + 9;
+        pwm_set_gpio_level(BEEPER_PIN, v && vol > 1 ? (1 << vol) - 1 : 0);
     #endif
 }
