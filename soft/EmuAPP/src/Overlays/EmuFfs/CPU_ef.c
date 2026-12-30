@@ -17,6 +17,12 @@ volatile uint16_t true_covox = 0;
 volatile uint16_t az_covox_L = 0;
 volatile uint16_t az_covox_R = 0;
 
+#if defined(COVOX) && defined(AYSOUND)
+// Covox и AY стоят на одном порту 177714. Для AY слово - инверсный номер регистра, байт следом -
+// данные регистра. В Covox они попадать не должны: на музыке AY это слышно как хрип.
+static bool ay_data_next = false;
+#endif
+
 #define AT_OVL __attribute__((section(".ovl0_ef.text")))
 
 /*
@@ -517,6 +523,10 @@ TCPU_Arg AT_OVL CPU_WriteW (TCPU_Arg Adr, uint_fast16_t Word) {
                 if (Device_Data.SysRegs.WrReg177716 & 0100) Reg += 0x80;
 #ifdef COVOX
                 if (g_conf.is_covox_on) { // TODO: stereo ?
+#ifdef AYSOUND
+                    ay_data_next = g_conf.is_AY_on;
+                    if (!g_conf.is_AY_on || (uint16_t)~Word > 0x0F)
+#endif
                     true_covox = Word & 0xFF; // в старшем байте у стереопрограмм правый канал
                     if (!is_dendy_joystick && !is_kbd_joystick) {
                         Device_Data.SysRegs.RdReg177714 = (uint16_t) Word; // loopback
@@ -673,6 +683,11 @@ TCPU_Arg AT_OVL CPU_WriteB (TCPU_Arg Adr, uint_fast8_t Byte) {
                 if (Device_Data.SysRegs.WrReg177716 & 0100) Reg += 0x80;
 #ifdef COVOX
                 if (g_conf.is_covox_on) {
+#ifdef AYSOUND
+                    const bool ay_data = ay_data_next && g_conf.is_AY_on;
+                    ay_data_next = false;
+                    if (!ay_data)
+#endif
                     if (!(Adr & 1)) true_covox = Byte & 0xFF;
                     if (!is_dendy_joystick && !is_kbd_joystick) {
                         Device_Data.SysRegs.RdReg177714 = (uint16_t) Word; // loopback (byte?)
